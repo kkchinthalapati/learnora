@@ -216,6 +216,37 @@ export interface DerivedMaterialStatus {
   stageFailures?: Array<{ stage: string; message: string }>;
 }
 
+/** A job still "processing" after this long is treated as stuck. */
+export const STALE_PROCESSING_MS = 3 * 60 * 1000;
+
+/** True when a non-terminal job has had no update for STALE_PROCESSING_MS.
+ *  `updatedAt` is the last status stamp (ms, ISO string, or null when
+ *  unknown); an unparseable or missing stamp is never stale. */
+export function isProcessingStale(
+  status: MaterialProcessingStatus,
+  updatedAt: number | string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (status !== "processing" || updatedAt == null) return false;
+  const at = typeof updatedAt === "number" ? updatedAt : Date.parse(updatedAt);
+  return Number.isFinite(at) && now - at > STALE_PROCESSING_MS;
+}
+
+/** Timestamp the job's current state dates from: whichever of the local
+ *  record and the server row is newer, else the row's creation time. */
+export function processingStamp(
+  material: Material,
+  record?: MaterialProcessingRecord | null,
+): number | null {
+  const stamps = [
+    record?.updatedAt,
+    Date.parse(material.processing_updated_at ?? ""),
+  ].filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  if (stamps.length) return Math.max(...stamps);
+  const created = Date.parse(material.created_at ?? "");
+  return Number.isFinite(created) ? created : null;
+}
+
 export function deriveMaterialStatus(
   material: Material,
   notesCount: number,
