@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AiError, callEdge } from "./ai";
-import { buildMarkingContext, MARK_REQUEST, markAnswerPhoto } from "./aiMarkAnswer";
+import {
+  buildMarkingContext,
+  MARK_PHOTO_UNAVAILABLE_MESSAGE,
+  MARK_REQUEST,
+  MARK_TIMEOUT_MESSAGE,
+  MARK_TIMEOUT_MS,
+  markAnswerPhoto,
+  markAnswerText,
+} from "./aiMarkAnswer";
 import type { SchemePoint } from "../lib/photoMarking";
 
 vi.mock("./ai", async (orig) => ({ ...(await orig<typeof import("./ai")>()), callEdge: vi.fn() }));
@@ -61,5 +69,40 @@ describe("markAnswerPhoto", () => {
   it("passes 'photo reading is unavailable' through as the server wrote it", async () => {
     edge.mockRejectedValueOnce(new AiError("Reading photos needs Learnora's image model.", { retryable: false, status: 503 }));
     await expect(markAnswerPhoto(photo, SCHEME, "", "Biology")).rejects.toThrow("Reading photos needs");
+  });
+});
+
+describe("markAnswerText", () => {
+  it("sends the typed answer with no file, through the same marker", async () => {
+    edge.mockResolvedValueOnce({ text: JSON.stringify({ legible: true, points: [{ index: 0, awarded: true, evidence: "osmosis" }, { index: 1, awarded: false }] }) });
+    const m = await markAnswerText("it is osmosis", SCHEME, "", "Biology");
+    expect(m).toMatchObject({ kind: "marked", awarded: 1, total: 3 });
+    const payload = edge.mock.calls[0][0];
+    expect(payload.file).toBeUndefined();
+    expect(payload.tool).toBe("examDeconstructor");
+    expect(payload.history?.[0].content).toContain('"""it is osmosis"""');
+    expect(payload.context).toContain("typed answer");
+  });
+});
+
+describe("marking failures", () => {
+  it("points a 422 from the photo route at the text tab", async () => {
+    edge.mockRejectedValueOnce(new AiError("Reading photos needs Learnora's image model, and it isn't available right now.", { retryable: false, status: 422 }));
+    await expect(markAnswerPhoto(photo, SCHEME, "", "Biology")).rejects.toThrow(MARK_PHOTO_UNAVAILABLE_MESSAGE);
+  });
+
+  it("gives up after the client deadline with copy that names the text tab", async () => {
+    vi.useFakeTimers();
+    try {
+      edge.mockImplementationOnce((_p, _t, _r, signal) => new Promise((_res, rej) => {
+        signal?.addEventListener("abort", () => rej(new AiError("Stopped.", { retryable: false })));
+      }));
+      const pending = markAnswerText("x", SCHEME, "", "Biology");
+      const assertion = expect(pending).rejects.toThrow(MARK_TIMEOUT_MESSAGE);
+      await vi.advanceTimersByTimeAsync(MARK_TIMEOUT_MS + 10);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

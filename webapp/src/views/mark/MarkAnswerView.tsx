@@ -4,8 +4,9 @@ import { Button } from "../../components/Button";
 import { PageHeader } from "../../components/PageHeader";
 import { SectionHeader } from "../../components/SectionHeader";
 import { Skeleton } from "../../components/Skeleton";
+import { Tabs, TabPanel, useTabIds } from "../../components/Tabs";
 import { AiError } from "../../api/ai";
-import { markAnswerPhoto } from "../../api/aiMarkAnswer";
+import { markAnswerPhoto, markAnswerText } from "../../api/aiMarkAnswer";
 import { useSettings } from "../../context/settings";
 import { useFolders } from "../../hooks/useFolders";
 import { useRecordMisconceptions } from "../../hooks/useMisconceptions";
@@ -29,6 +30,12 @@ import styles from "./mark.module.css";
  *  higher, and a phone photo scaled to 2048px is well under this. */
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
+type Source = "photo" | "text";
+const SOURCE_TABS = [
+  { value: "photo" as const, label: "Photo" },
+  { value: "text" as const, label: "Type or paste" },
+];
+
 type Phase =
   | { kind: "idle" }
   | { kind: "marking" }
@@ -44,6 +51,9 @@ export function MarkAnswerView() {
   const [subject, setSubject] = useState(params.get("subject") ?? "");
   const [question, setQuestion] = useState("");
   const [schemeText, setSchemeText] = useState("");
+  const [source, setSource] = useState<Source>("photo");
+  const [answerText, setAnswerText] = useState("");
+  const tabIds = useTabIds();
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -69,7 +79,8 @@ export function MarkAnswerView() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (phase.kind === "marking") return;
-    if (!photo) return setNudge("Add a photo of your answer.");
+    if (source === "photo" && !photo) return setNudge("Add a photo of your answer.");
+    if (source === "text" && !answerText.trim()) return setNudge("Type or paste your answer.");
     if (scheme.length === 0) return setNudge("Paste the mark scheme, one point per line.");
     if (!subject.trim()) return setNudge("Say which subject this is.");
     setNudge("");
@@ -78,8 +89,13 @@ export function MarkAnswerView() {
     abort.current = controller;
     setPhase({ kind: "marking" });
     try {
-      const prepared = await prepareStudyImage(photo, MAX_PHOTO_BYTES);
-      const marking = await markAnswerPhoto(prepared.file, scheme, question, subject, settings, controller.signal);
+      let marking: Marking;
+      if (source === "text") {
+        marking = await markAnswerText(answerText, scheme, question, subject, settings, controller.signal);
+      } else {
+        const prepared = await prepareStudyImage(photo!, MAX_PHOTO_BYTES);
+        marking = await markAnswerPhoto(prepared.file, scheme, question, subject, settings, controller.signal);
+      }
       if (controller.signal.aborted) return;
       const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       const candidates = candidatesFromMarking(marking, subject, runId);
@@ -99,6 +115,7 @@ export function MarkAnswerView() {
 
   function another() {
     setPhoto(null);
+    setAnswerText("");
     setPhase({ kind: "idle" });
     if (fileInput.current) fileInput.current.value = "";
   }
@@ -108,28 +125,47 @@ export function MarkAnswerView() {
       <PageHeader
         as="h1"
         title="Mark my answer"
-        sub="Photograph a written answer and paste the mark scheme. Each point is checked against what you actually wrote."
+        sub="Photograph or type your answer and paste the mark scheme. Each point is checked against what you actually wrote."
       />
 
       {phase.kind === "done" ? (
         <Result marking={phase.marking} filed={phase.filed} onAnother={another} />
       ) : (
         <form className={styles.form} onSubmit={submit}>
-          <div className={styles.field}>
-            <label htmlFor="mark-photo" className={styles.label}>
-              Photo of your answer
-            </label>
-            <input
-              ref={fileInput}
-              id="mark-photo"
-              type="file"
-              accept={STUDY_IMAGE_ACCEPT}
-              capture="environment"
-              className={styles.file}
-              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-            />
-            {preview ? <img src={preview} alt="Your answer" className={styles.preview} /> : null}
-          </div>
+          <Tabs items={SOURCE_TABS} value={source} onChange={setSource} label="How to give your answer" idBase={tabIds} />
+          <TabPanel idBase={tabIds} value={source}>
+            {source === "photo" ? (
+              <div className={styles.field}>
+                <label htmlFor="mark-photo" className={styles.label}>
+                  Photo of your answer
+                </label>
+                <input
+                  ref={fileInput}
+                  id="mark-photo"
+                  type="file"
+                  accept={STUDY_IMAGE_ACCEPT}
+                  capture="environment"
+                  className={styles.file}
+                  onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+                />
+                {preview ? <img src={preview} alt="Your answer" className={styles.preview} /> : null}
+              </div>
+            ) : (
+              <div className={styles.field}>
+                <label htmlFor="mark-answer-text" className={styles.label}>
+                  Your answer
+                </label>
+                <textarea
+                  id="mark-answer-text"
+                  className={styles.text}
+                  rows={6}
+                  value={answerText}
+                  placeholder="Type or paste what you wrote."
+                  onChange={(e) => setAnswerText(e.target.value)}
+                />
+              </div>
+            )}
+          </TabPanel>
 
           <div className={styles.field}>
             <label htmlFor="mark-scheme" className={styles.label}>
@@ -194,6 +230,7 @@ export function MarkAnswerView() {
             <div aria-busy="true" className={styles.stack}>
               <Skeleton label="Marking your answer" height={20} width="60%" />
               <Skeleton height={20} width="80%" />
+              <p className={styles.hint}>This can take up to 15 seconds.</p>
             </div>
           ) : null}
 
