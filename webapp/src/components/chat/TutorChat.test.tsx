@@ -124,6 +124,19 @@ async function ask(question: string) {
   await userEvent.click(screen.getByRole("button", { name: "Send message" }));
 }
 
+describe("TutorChat composer", () => {
+  it("is a multi-line textarea: Shift+Enter adds a line, Enter sends", async () => {
+    renderChat();
+    await openChat();
+    const box = screen.getByRole("textbox", { name: "AI chat input" });
+    expect(box.tagName).toBe("TEXTAREA");
+    await userEvent.type(box, "line one{Shift>}{Enter}{/Shift}line two");
+    expect(box).toHaveValue("line one\nline two");
+    await userEvent.type(box, "{Enter}");
+    await waitFor(() => expect(box).toHaveValue(""));
+  });
+});
+
 describe("TutorChat", () => {
   beforeEach(() => {
     localStorage.clear();

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 import { flashcardsApi, type ReviewScheduleSnapshot } from "../api/flashcards";
 import { sessionsApi, type LogSessionInput } from "../api/sessions";
 import { tasksApi } from "../api/tasks";
+import { SUPABASE_URL } from "./supabase";
 import { queryClient } from "./queryClient";
 import { learningEventsApi, type RecordLearningEventInput } from "../api/learningEvents";
 import { requireUserId } from "../api/session";
@@ -276,7 +277,7 @@ export async function flushOfflineQueue(): Promise<FlushResult> {
       retryTimeoutId = null;
     }
 
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (!(await isReachable())) {
       return { processed: 0, failed: 0, remaining: getOfflineQueueSize() };
     }
 
@@ -630,10 +631,42 @@ export function useOfflineQueueSize(): number {
 /**
  * Hook to track online/offline connectivity status and active sync queue size.
  */
+export const REACHABILITY_TIMEOUT_MS = 4000;
+export const REACHABILITY_REPROBE_MS = 15000;
+
+/**
+ * navigator.onLine only says whether the device has *a* network interface;
+ * VPNs, proxies and captive setups often report false while requests work.
+ * When it says offline, confirm with a tiny no-cors HEAD to the backend
+ * (any response, even opaque, proves the network path; only a thrown
+ * network error or a timeout means unreachable). Resolves true when the
+ * browser says online without probing.
+ */
+export async function isReachable(
+  timeoutMs: number = REACHABILITY_TIMEOUT_MS,
+): Promise<boolean> {
+  if (typeof navigator === "undefined" || navigator.onLine !== false) {
+    return true;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      method: "HEAD",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useOnlineStatus() {
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  );
+  const [isOnline, setIsOnline] = useState<boolean>(true);
   const queue = useOfflineQueueData();
   const queueSize = queue.length;
   const reviewsQueued = countQueuedReviews(queue);
@@ -642,13 +675,30 @@ export function useOnlineStatus() {
   );
 
   useEffect(() => {
+    let alive = true;
+    /* Confirm "offline" before showing it; a failed probe is re-run on a
+       timer below, so a flaky first answer cannot stick. */
+    const confirm = async () => {
+      const reachable = await isReachable();
+      if (!alive) return;
+      setIsOnline((prev) => {
+        if (reachable && !prev) queueMicrotask(() => void flushOfflineQueue());
+        return reachable;
+      });
+    };
+    void confirm();
     const handleOnline = () => {
       setIsOnline(true);
       flushOfflineQueue();
     };
     const handleOffline = () => {
-      setIsOnline(false);
+      void confirm();
     };
+    const reprobe = setInterval(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        void confirm();
+      }
+    }, REACHABILITY_REPROBE_MS);
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -660,6 +710,8 @@ export function useOnlineStatus() {
     window.addEventListener(OFFLINE_SYNC_STATE_EVENT, handleSyncChange);
 
     return () => {
+      alive = false;
+      clearInterval(reprobe);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener(OFFLINE_SYNC_STATE_EVENT, handleSyncChange);
