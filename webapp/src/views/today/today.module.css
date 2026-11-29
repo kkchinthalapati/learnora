@@ -603,7 +603,9 @@
 
 .row {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  /* The last column is fixed so the action button sits in the same place
+     whether or not "Argue with past you" is in the row. */
+  grid-template-columns: 10px minmax(0, 1fr) auto 5.5rem;
   align-items: center;
   gap: var(--s-4);
   min-height: 72px;
@@ -647,6 +649,11 @@
   font-family: var(--font-head);
   font-size: var(--fs-lg);
   font-weight: 500;
+}
+
+.rowAction {
+  grid-column: 4;
+  justify-self: end;
 }
 
 .rowDetail {
@@ -755,7 +762,11 @@
   }
 
   .row {
-    grid-template-columns: 10px minmax(0, 1fr) auto;
+    grid-template-columns: 10px minmax(0, 1fr) 5.5rem;
+  }
+
+  .rowAction {
+    grid-column: 3;
   }
 
   /* "Argue with past you" drops under the title, so "Fix it" keeps its

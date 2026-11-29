@@ -70,7 +70,7 @@ export function primaryDestinationForPath(
    the planner pages that will fold into a subject; Progress is history and
    forecast. A study session, the timer and settings belong to none of them,
    so no item lights up there. */
-export type TopDestination = "home" | "subjects" | "progress";
+export type TopDestination = "home" | "subjects" | "plan" | "exam_prep" | "progress";
 
 export function topDestinationForPath(pathname: string): TopDestination | null {
   if (pathname === "/" || pathname.startsWith("/capture")) return "home";
@@ -82,13 +82,25 @@ export function topDestinationForPath(pathname: string): TopDestination | null {
     pathname.startsWith("/subjects") ||
     pathname.startsWith("/lessons/") ||
     isLibrarySection(pathname) ||
-    isNotebooksSection(pathname) ||
-    pathname.startsWith("/plan") ||
-    pathname.startsWith("/my-week") ||
-    pathname.startsWith("/tasks") ||
-    pathname.startsWith("/exams")
+    isNotebooksSection(pathname)
   ) {
     return "subjects";
+  }
+  if (
+    pathname.startsWith("/plan") ||
+    pathname.startsWith("/my-week") ||
+    pathname.startsWith("/tasks")
+  ) {
+    return "plan";
+  }
+  /* Exam Prep groups the exam-shaped tools; each keeps its own route. */
+  if (
+    pathname.startsWith("/exam-prep") ||
+    pathname.startsWith("/exams") ||
+    pathname.startsWith("/exam-detective") ||
+    pathname.startsWith("/mark")
+  ) {
+    return "exam_prep";
   }
   if (pathname.startsWith("/analytics") || pathname.startsWith("/trajectory")) {
     return "progress";
@@ -145,6 +157,7 @@ export function sectionLabel(
   if (pathname.startsWith("/study")) return "Study";
   if (pathname.startsWith("/feynman/debrief")) return "Teach debrief";
   if (pathname.startsWith("/exam-detective")) return "Exam traps";
+  if (pathname.startsWith("/exam-prep")) return "Exam prep";
   if (pathname.startsWith("/my-week")) return "Free time";
   if (pathname.startsWith("/plan")) return "Plan";
   if (pathname.startsWith("/exams")) return "Exams";
@@ -176,6 +189,7 @@ const HERO_ROUTES = [
   "/study",
   "/feynman",
   "/exam-detective",
+  "/exam-prep",
   "/room",
   "/lessons",
   /* The notes page names the lesson in its own serif header. */

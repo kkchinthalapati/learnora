@@ -128,12 +128,24 @@
      where the app's toasts also live (they stack over it: z-index 10010). */
   .bannerWrapper {
     top: auto;
-    bottom: calc(var(--s-2) + var(--mobile-tabbar-clearance, 0px));
-    max-width: calc(100vw - 16px);
+    /* Docked: a full-width strip flush on top of the tab bar, not a pill
+       floating over the cards above it. z-index stays under the toasts. */
+    bottom: var(--mobile-tabbar-clearance, 0px);
+    left: 0;
+    right: 0;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    animation: none;
   }
 
   .pill {
+    width: 100%;
+    justify-content: center;
     padding: 6px 12px;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    box-shadow: none;
     font-size: var(--fs-xs);
     gap: var(--s-2);
   }

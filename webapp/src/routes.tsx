@@ -60,6 +60,9 @@ const LazyTimerView = lazy(async () => ({
 const LazyLibraryView = lazy(async () => ({
   default: (await import("./views/library/LibraryView")).LibraryView,
 }));
+const LazyExamPrepView = lazy(async () => ({
+  default: (await import("./views/exam-prep/ExamPrepView")).ExamPrepView,
+}));
 const LazyPlanView = lazy(async () => ({
   default: (await import("./views/plan/PlanView")).PlanView,
 }));
@@ -484,6 +487,11 @@ export function AppRoutes() {
                 </DeferredView>
               }
             />
+            <Route path="/exam-prep" element={
+              <DeferredView>
+                <LazyExamPrepView />
+              </DeferredView>
+            } />
             <Route path="/plan" element={
               <DeferredView>
                 <LazyPlanView />
