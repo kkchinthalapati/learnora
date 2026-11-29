@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { flashcardsApi, type CardFields } from "../api/flashcards";
+import { flashcardsApi, isVirtualDeckId, type CardFields } from "../api/flashcards";
 import { useOptionalAuth } from "../context/auth";
 import type { Flashcard } from "../api/types";
 import { recordOfflineGrade, restoreOfflineCard } from "../lib/offlineCards";
@@ -27,7 +27,7 @@ export function useFlashcardsByDeck(deckId: string) {
   return useQuery({
     queryKey: flashcardsKeys.byDeck(deckId),
     queryFn: () => flashcardsApi.fetchByDeck(deckId),
-    enabled: !!deckId,
+    enabled: !!deckId && !isVirtualDeckId(deckId),
   });
 }
 
