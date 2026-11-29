@@ -68,13 +68,19 @@ describe("AppShell", () => {
     expect(document.getElementById("page-content")).toHaveFocus();
   });
 
-  it("has three destinations: Home, Subjects and Progress", () => {
+  it("has five destinations: Home, Subjects, Plan, Exam Prep and Progress", () => {
     serveDueCount(0);
     renderShell("/");
     const links = within(mainNav()).getAllByRole("link");
 
-    expect(links.map((l) => l.textContent)).toEqual(["Home", "Subjects", "Progress"]);
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/subjects", "/analytics"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Home", "Subjects", "Plan", "Exam Prep", "Progress"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/",
+      "/subjects",
+      "/plan",
+      "/exam-prep",
+      "/analytics",
+    ]);
   });
 
   it("marks Home as the current page on the root route", () => {
