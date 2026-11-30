@@ -44,7 +44,13 @@ function RepairRow({ m }: { m: Misconception }) {
           Argue with past you
         </ButtonLink>
       ) : null}
-      <Button size="sm" variant="secondary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <Button
+        size="sm"
+        variant="secondary"
+        className={styles.rowAction}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
         {open ? "Hide" : "Fix it"}
       </Button>
       {open ? (
@@ -143,7 +149,7 @@ function RetestRow({ m }: { m: Misconception }) {
         <SubjectTag subject={m.subject} />
         Check: {mistakeTitle(m)}
       </span>
-      <Button size="sm" variant="secondary" onClick={toggle} aria-expanded={open}>
+      <Button size="sm" variant="secondary" className={styles.rowAction} onClick={toggle} aria-expanded={open}>
         {open ? "Hide" : "Retest"}
       </Button>
       {open ? (

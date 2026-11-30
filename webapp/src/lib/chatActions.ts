@@ -446,7 +446,7 @@ async function runTag(
  *  chatPrompt.ts is built from this list). */
 export const NAVIGATE_TARGETS = [
   "home", "subjects", "study", "library", "materials", "flashcards", "quizzes", "notebooks",
-  "plan", "availability", "tasks", "exams", "timer", "progress", "trajectory", "settings",
+  "plan", "availability", "tasks", "exams", "exam-prep", "timer", "progress", "trajectory", "settings",
 ] as const;
 
 export function pathForNavigateTarget(view: string): string | null {
@@ -465,6 +465,8 @@ export function pathForNavigateTarget(view: string): string | null {
     flashcards: "/library/flashcards",
     quizzes: "/library/quizzes",
     plan: "/plan",
+    "exam-prep": "/exam-prep",
+    examprep: "/exam-prep",
     settings: "/settings",
     /* The 2026-09 redesign's destinations. The tutor told students "taking
        you there" for Progress and nothing happened, because none of these

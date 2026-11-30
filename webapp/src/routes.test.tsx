@@ -96,6 +96,7 @@ describe("route skeleton", () => {
     ["/study", "Study"],
     /* A page again (it was a redirect into Practice for a while). */
     ["/exam-detective", "Exam traps"],
+    ["/exam-prep", "Exam prep"],
     ["/settings", "Settings"],
   ])("%s renders the %s view for a signed-in user", async (path, heading) => {
     renderAt(path);

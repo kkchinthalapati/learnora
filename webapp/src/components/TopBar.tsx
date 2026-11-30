@@ -15,7 +15,7 @@ import { topDestinationForPath, type TopDestination } from "../lib/sectionLabel"
 import styles from "./TopBar.module.css";
 
 /* The one navigation in the app (DESIGN.md rule 0.2): Home · Subjects ·
- * Progress, then search, Ask, the focus timer and the profile menu. It
+ * Plan · Exam Prep · Progress, then search, Ask, the focus timer and the profile menu. It
  * replaced a five-item sidebar whose Plan and Progress rows opened a second
  * list of links underneath — two levels of navigation for one app.
  *
@@ -36,6 +36,8 @@ export const TOP_DESTINATIONS: ReadonlyArray<{
 }> = [
   { to: "/", label: "Home", icon: "dashboard", destination: "home" },
   { to: "/subjects", label: "Subjects", icon: "layers", destination: "subjects" },
+  { to: "/plan", label: "Plan", icon: "calendar", destination: "plan" },
+  { to: "/exam-prep", label: "Exam Prep", icon: "target", destination: "exam_prep" },
   { to: "/analytics", label: "Progress", icon: "activity", destination: "progress" },
 ];
 
@@ -241,13 +243,8 @@ function ProfileMenu({
             <span className={styles.menuName}>{name || "Your account"}</span>
             {email ? <span className={styles.menuEmail}>{email}</span> : null}
           </div>
-          {/* Plan holds the exams /study plans around, and Library every
-              card set, quiz and notebook; neither was reachable from the
-              nav before (audit F-07). */}
-          <Link role="menuitem" to="/plan" className={styles.menuItem}>
-            <Icon name="calendar" size={16} />
-            Plan and exams
-          </Link>
+          {/* Library holds every card set, quiz and notebook; Plan and Exam
+              Prep are in the main navigation now. */}
           <Link role="menuitem" to="/library" className={styles.menuItem}>
             <Icon name="book-open" size={16} />
             Library

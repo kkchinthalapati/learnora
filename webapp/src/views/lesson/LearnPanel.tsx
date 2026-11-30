@@ -243,6 +243,15 @@ function LearnFlow({
     onFocusChange?.(focused);
   }, [focused, onFocusChange]);
   useEffect(() => () => onFocusChange?.(false), [onFocusChange]);
+  /* Escape leaves Listen / Call and returns to the steps. */
+  useEffect(() => {
+    if (mode === "steps") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setMode("steps");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mode]);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /* Sections being written right now, so a prefetch and a click never ask

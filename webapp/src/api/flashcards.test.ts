@@ -14,6 +14,20 @@ describe("flashcardsApi", () => {
     vi.restoreAllMocks();
   });
 
+  /* "daily-drill" is a route slug, not a flashcard_decks UUID: filtering
+   * deck_id on it makes PostgREST answer 400. It must not reach the network. */
+  it("does not query Supabase for the virtual daily-drill deck", async () => {
+    let hit = false;
+    server.use(
+      http.get(`${SUPABASE_URL}/rest/v1/flashcards`, () => {
+        hit = true;
+        return HttpResponse.json([]);
+      }),
+    );
+    expect(await flashcardsApi.fetchByDeck("daily-drill")).toEqual([]);
+    expect(hit).toBe(false);
+  });
+
   /* Never-reviewed cards have next_review_date = NULL and are due
    * immediately — the request must OR in an `is.null` branch, not just
    * `lte.<now>`, or brand-new decks would undercount. */

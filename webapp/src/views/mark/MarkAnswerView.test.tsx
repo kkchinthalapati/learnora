@@ -5,12 +5,12 @@ import { Route, Routes } from "react-router";
 import { fakeSession, renderWithAuth } from "../../test/auth";
 import { mockAuthSession } from "../../test/mockSession";
 import { AiError } from "../../api/ai";
-import { markAnswerPhoto } from "../../api/aiMarkAnswer";
+import { markAnswerPhoto, markAnswerText } from "../../api/aiMarkAnswer";
 import { readMarking, parseMarkScheme } from "../../lib/photoMarking";
 import { MarkAnswerView } from "./MarkAnswerView";
 
 const record = vi.fn();
-vi.mock("../../api/aiMarkAnswer", () => ({ markAnswerPhoto: vi.fn() }));
+vi.mock("../../api/aiMarkAnswer", () => ({ markAnswerPhoto: vi.fn(), markAnswerText: vi.fn() }));
 vi.mock("../../hooks/useMisconceptions", async (orig) => ({
   ...(await orig<typeof import("../../hooks/useMisconceptions")>()),
   useRecordMisconceptions: () => record,
@@ -24,6 +24,7 @@ vi.mock("../../lib/studyImage", async (orig) => ({
 }));
 
 const mark = vi.mocked(markAnswerPhoto);
+const markText = vi.mocked(markAnswerText);
 const SCHEME_TEXT = "Water moves by osmosis (1)\nThrough a partially permeable membrane (2)";
 const scheme = parseMarkScheme(SCHEME_TEXT);
 
@@ -141,5 +142,26 @@ describe("mark my answer", () => {
     await fill();
     await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The marker didn’t answer. That’s on our side, not yours.");
+  });
+
+  it("marks a typed answer through the text route, with no photo", async () => {
+    markText.mockResolvedValueOnce(readMarking({ points: [{ index: 0, awarded: true, evidence: "osmosis" }] }, scheme)!);
+    renderAt();
+    await userEvent.click(screen.getByRole("tab", { name: "Type or paste" }));
+    await userEvent.type(screen.getByLabelText("Your answer"), "Water moves by osmosis");
+    await userEvent.type(screen.getByLabelText("Mark scheme"), SCHEME_TEXT);
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+    expect(await screen.findByRole("heading", { name: /of 3 marks/ })).toBeInTheDocument();
+    expect(markText.mock.calls[0][0]).toBe("Water moves by osmosis");
+    expect(mark).not.toHaveBeenCalled();
+  });
+
+  it("asks for the typed answer when the text tab is empty", async () => {
+    renderAt();
+    await userEvent.click(screen.getByRole("tab", { name: "Type or paste" }));
+    await userEvent.type(screen.getByLabelText("Mark scheme"), SCHEME_TEXT);
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+    expect(screen.getByText("Type or paste your answer.")).toBeInTheDocument();
+    expect(markText).not.toHaveBeenCalled();
   });
 });

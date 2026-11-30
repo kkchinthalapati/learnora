@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   enqueueOfflineAction,
   getOfflineQueue,
   getOfflineQueueSize,
   clearOfflineQueue,
   flushOfflineQueue,
+  isReachable,
   submitSrsReview,
   logSession,
   toggleTask,
@@ -42,6 +43,29 @@ vi.mock("./queryClient", () => ({
     invalidateQueries: vi.fn(),
   },
 }));
+
+describe("isReachable", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(navigator, "onLine", { value: true, writable: true, configurable: true });
+  });
+  it("skips the probe when the browser says online", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    expect(await isReachable()).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("overrides a false navigator.onLine when the probe gets any response", async () => {
+    Object.defineProperty(navigator, "onLine", { value: false, writable: true, configurable: true });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ type: "opaque" }));
+    expect(await isReachable()).toBe(true);
+  });
+  it("stays offline when the probe fails", async () => {
+    Object.defineProperty(navigator, "onLine", { value: false, writable: true, configurable: true });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fail")));
+    expect(await isReachable()).toBe(false);
+  });
+});
 
 describe("offlineSync", () => {
   beforeEach(() => {
