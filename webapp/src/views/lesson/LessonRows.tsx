@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { ListRow, ListRows } from "../../components/ListRow";
 import { ProgressRing } from "../../components/ProgressRing";
+import { useDeleteMaterial } from "../../hooks/useMaterials";
 import { useRetryStudyPackage } from "../../hooks/useStudyPackage";
 import type { Folder, Material } from "../../api/types";
 import { formatRelativeTime } from "../../lib/date";
@@ -13,7 +14,11 @@ import {
   progressValue,
   type LessonProgress,
 } from "../../lib/lessons";
-import { deriveMaterialStatus, useAllMaterialProcessing } from "../../lib/materialProcessing";
+import {
+  clearMaterialProcessing,
+  deriveMaterialStatus,
+  useAllMaterialProcessing,
+} from "../../lib/materialProcessing";
 
 /* A list of lessons, the same everywhere it appears — Home, Subjects and a
  * subject's own page (webapp/DESIGN.md 0.4). Each row says what subject it's
@@ -39,6 +44,7 @@ export function LessonRows({
 }) {
   const records = useAllMaterialProcessing();
   const retry = useRetryStudyPackage();
+  const remove = useDeleteMaterial();
   const byId = new Map(folders.map((f) => [f.id, f]));
 
   return (
@@ -71,9 +77,24 @@ export function LessonRows({
             to={lessonPath(m.id)}
             trailing={
               status === "failed" ? (
-                <Button size="sm" variant="secondary" onClick={() => retry.mutate(m.id)}>
-                  Retry
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => retry.mutate(m.id)}>
+                    Retry
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    busy={remove.isPending && remove.variables?.id === m.id}
+                    onClick={() =>
+                      remove.mutate(
+                        { id: m.id, storagePath: m.storage_path },
+                        { onSuccess: () => clearMaterialProcessing(m.id) },
+                      )
+                    }
+                  >
+                    Delete
+                  </Button>
+                </>
               ) : (
                 <>
                   {extras?.controls}

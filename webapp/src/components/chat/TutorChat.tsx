@@ -323,9 +323,17 @@ export function TutorChat() {
 
   const panelRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
+
+  /* Auto-grow the Ask composer without clipping long prompts horizontally. */
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [input]);
 
   /* A prompt pushed in from outside (a dashboard chip, the command bar). */
   useEffect(() => {
@@ -761,9 +769,9 @@ export function TutorChat() {
             <Icon name={isListening ? "mic-off" : "mic"} size={20} />
           </button>
         ) : null}
-        <input
+        <textarea
           ref={inputRef}
-          type="text"
+          rows={1}
           className={styles.input}
           value={input}
           placeholder={
@@ -777,6 +785,12 @@ export function TutorChat() {
           autoComplete="off"
           aria-label="AI chat input"
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit(input);
+            }
+          }}
         />
         <button
           type="submit"

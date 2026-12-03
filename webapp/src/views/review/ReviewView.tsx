@@ -85,8 +85,8 @@ export function ReviewView() {
   const isDailyDrill = deckId === "daily-drill";
 
   const decks = useAllDecks();
-  const deckCardsQuery = useFlashcardsByDeck(deckId);
-  const allDueCardsQuery = useAllDueFlashcards(DAILY_DRILL_SIZE);
+  const deckCardsQuery = useFlashcardsByDeck(deckId, { enabled: !isDailyDrill });
+  const allDueCardsQuery = useAllDueFlashcards(DAILY_DRILL_SIZE, { enabled: isDailyDrill });
   /* The drill holds at most DAILY_DRILL_SIZE cards; Home counts every due
      card. The intro states both so the two numbers agree (audit F-05). */
   const { data: totalDue } = useFlashcardsDueCount({ enabled: isDailyDrill });

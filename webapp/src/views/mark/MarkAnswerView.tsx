@@ -5,7 +5,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { SectionHeader } from "../../components/SectionHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { AiError } from "../../api/ai";
-import { markAnswerPhoto } from "../../api/aiMarkAnswer";
+import { markAnswerPhoto, markAnswerText } from "../../api/aiMarkAnswer";
 import { useSettings } from "../../context/settings";
 import { useFolders } from "../../hooks/useFolders";
 import { useRecordMisconceptions } from "../../hooks/useMisconceptions";
@@ -29,10 +29,12 @@ import styles from "./mark.module.css";
  *  higher, and a phone photo scaled to 2048px is well under this. */
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
+type InputMode = "photo" | "text";
+
 type Phase =
   | { kind: "idle" }
   | { kind: "marking" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; offerTextFallback?: boolean }
   | { kind: "done"; marking: Marking; filed: number };
 
 export function MarkAnswerView() {
@@ -41,15 +43,18 @@ export function MarkAnswerView() {
   const { settings } = useSettings();
   const folders = useFolders();
   const record = useRecordMisconceptions();
+  const [inputMode, setInputMode] = useState<InputMode>("photo");
   const [subject, setSubject] = useState(params.get("subject") ?? "");
   const [question, setQuestion] = useState("");
   const [schemeText, setSchemeText] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
+  const [answerText, setAnswerText] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [nudge, setNudge] = useState("");
   const abort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const textInput = useRef<HTMLTextAreaElement>(null);
 
   const scheme = useMemo(() => parseMarkScheme(schemeText), [schemeText]);
   const total = schemeTotal(scheme);
@@ -69,7 +74,8 @@ export function MarkAnswerView() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (phase.kind === "marking") return;
-    if (!photo) return setNudge("Add a photo of your answer.");
+    if (inputMode === "photo" && !photo) return setNudge("Add a photo of your answer.");
+    if (inputMode === "text" && !answerText.trim()) return setNudge("Type or paste your answer.");
     if (scheme.length === 0) return setNudge("Paste the mark scheme, one point per line.");
     if (!subject.trim()) return setNudge("Say which subject this is.");
     setNudge("");
@@ -78,8 +84,13 @@ export function MarkAnswerView() {
     abort.current = controller;
     setPhase({ kind: "marking" });
     try {
-      const prepared = await prepareStudyImage(photo, MAX_PHOTO_BYTES);
-      const marking = await markAnswerPhoto(prepared.file, scheme, question, subject, settings, controller.signal);
+      let marking: Marking;
+      if (inputMode === "photo" && photo) {
+        const prepared = await prepareStudyImage(photo, MAX_PHOTO_BYTES);
+        marking = await markAnswerPhoto(prepared.file, scheme, question, subject, settings, controller.signal);
+      } else {
+        marking = await markAnswerText(answerText, scheme, question, subject, settings, controller.signal);
+      }
       if (controller.signal.aborted) return;
       const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
       const candidates = candidatesFromMarking(marking, subject, runId);
@@ -87,18 +98,31 @@ export function MarkAnswerView() {
       setPhase({ kind: "done", marking, filed: candidates.length });
     } catch (err) {
       if (controller.signal.aborted) return;
+      const isVisionUnavailable =
+        inputMode === "photo" &&
+        err instanceof AiError &&
+        /image model|paste or type/i.test(err.message);
       setPhase({
         kind: "error",
         message:
           err instanceof StudyImageError || (err instanceof AiError && !err.retryable)
             ? err.message
             : "The marker didn’t answer. That’s on our side, not yours.",
+        offerTextFallback: isVisionUnavailable,
       });
     }
   }
 
+  function switchToText() {
+    setInputMode("text");
+    setPhase({ kind: "idle" });
+    setNudge("");
+    queueMicrotask(() => textInput.current?.focus());
+  }
+
   function another() {
     setPhoto(null);
+    setAnswerText("");
     setPhase({ kind: "idle" });
     if (fileInput.current) fileInput.current.value = "";
   }
@@ -108,28 +132,67 @@ export function MarkAnswerView() {
       <PageHeader
         as="h1"
         title="Mark my answer"
-        sub="Photograph a written answer and paste the mark scheme. Each point is checked against what you actually wrote."
+        sub="Photograph or type a written answer and paste the mark scheme. Each point is checked against what you actually wrote."
       />
 
       {phase.kind === "done" ? (
         <Result marking={phase.marking} filed={phase.filed} onAnother={another} />
       ) : (
         <form className={styles.form} onSubmit={submit}>
-          <div className={styles.field}>
-            <label htmlFor="mark-photo" className={styles.label}>
-              Photo of your answer
-            </label>
-            <input
-              ref={fileInput}
-              id="mark-photo"
-              type="file"
-              accept={STUDY_IMAGE_ACCEPT}
-              capture="environment"
-              className={styles.file}
-              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-            />
-            {preview ? <img src={preview} alt="Your answer" className={styles.preview} /> : null}
+          <div className={styles.modeSwitch} role="group" aria-label="How to provide your answer">
+            <button
+              type="button"
+              className={`${styles.modeBtn} ${inputMode === "photo" ? styles.modeBtnActive : ""}`}
+              aria-pressed={inputMode === "photo"}
+              onClick={() => {
+                setInputMode("photo");
+                setNudge("");
+              }}
+            >
+              Photo of answer
+            </button>
+            <button
+              type="button"
+              className={`${styles.modeBtn} ${inputMode === "text" ? styles.modeBtnActive : ""}`}
+              aria-pressed={inputMode === "text"}
+              onClick={switchToText}
+            >
+              Type or paste answer
+            </button>
           </div>
+
+          {inputMode === "photo" ? (
+            <div className={styles.field}>
+              <label htmlFor="mark-photo" className={styles.label}>
+                Photo of your answer
+              </label>
+              <input
+                ref={fileInput}
+                id="mark-photo"
+                type="file"
+                accept={STUDY_IMAGE_ACCEPT}
+                capture="environment"
+                className={styles.file}
+                onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+              />
+              {preview ? <img src={preview} alt="Your answer" className={styles.preview} /> : null}
+            </div>
+          ) : (
+            <div className={styles.field}>
+              <label htmlFor="mark-answer-text" className={styles.label}>
+                Your answer
+              </label>
+              <textarea
+                ref={textInput}
+                id="mark-answer-text"
+                className={styles.text}
+                rows={6}
+                value={answerText}
+                placeholder="Type or paste your written answer here…"
+                onChange={(e) => setAnswerText(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className={styles.field}>
             <label htmlFor="mark-scheme" className={styles.label}>
@@ -182,9 +245,18 @@ export function MarkAnswerView() {
           </div>
 
           {phase.kind === "error" ? (
-            <p className={styles.error} role="alert">
-              {phase.message}
-            </p>
+            <div className={styles.stack}>
+              <p className={styles.error} role="alert">
+                {phase.message}
+              </p>
+              {phase.offerTextFallback ? (
+                <div className={styles.errorActions}>
+                  <Button type="button" variant="secondary" onClick={switchToText}>
+                    Type or paste your answer instead
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
           <p className={styles.hint} role="status">
             {nudge}

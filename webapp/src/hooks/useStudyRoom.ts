@@ -156,6 +156,9 @@ export function useStudyRoom(
   const timerRef = useRef(timer);
   timerRef.current = timer;
 
+  const toastCtxRef = useRef(toastCtx);
+  toastCtxRef.current = toastCtx;
+
   /* Read inside the main effect's unmount cleanup, which closes over state
      from the render that set the channel up — a plain state read there
      would be stale. */
@@ -256,9 +259,10 @@ export function useStudyRoom(
     }, 4000);
   }, []);
 
+  const hasSession = Boolean(session);
   // Set up Supabase Realtime Channel (Presence + Broadcast)
   useEffect(() => {
-    if (!session) {
+    if (!hasSession) {
       channelRef.current = null;
       setIsConnected(false);
       setRemoteParticipants([]);
@@ -427,8 +431,8 @@ export function useStudyRoom(
           if (optionsRef.current?.onTimerSync) {
             optionsRef.current.onTimerSync(syncPayload);
           }
-          if (optionsRef.current?.enableToasts !== false && toastCtx?.showToast) {
-            toastCtx.showToast(
+          if (optionsRef.current?.enableToasts !== false && toastCtxRef.current?.showToast) {
+            toastCtxRef.current.showToast(
               `${syncPayload.senderName} started a ${syncPayload.targetMinutes}m ${syncPayload.mode} session!`,
               {
                 actionLabel: "Sync",
@@ -473,9 +477,11 @@ export function useStudyRoom(
       });
 
       // Subscribe to channel
+      let channelErrors = 0;
       channel.subscribe((status) => {
         if (!isMounted) return;
         if (status === "SUBSCRIBED") {
+          channelErrors = 0;
           setIsConnected(true);
           const presenceData: StudyParticipant = {
             userId,
@@ -500,6 +506,17 @@ export function useStudyRoom(
           status === "TIMED_OUT"
         ) {
           setIsConnected(false);
+          if (status === "CHANNEL_ERROR") {
+            channelErrors += 1;
+            if (channelErrors >= 2) {
+              try {
+                if (typeof channel.unsubscribe === "function") void channel.unsubscribe();
+                if (typeof (supabase as any).removeChannel === "function") void supabase.removeChannel(channel);
+              } catch {
+                // ignore
+              }
+            }
+          }
         }
       });
     } catch {
@@ -550,7 +567,7 @@ export function useStudyRoom(
       reactionTimeouts.forEach((timeout) => clearTimeout(timeout));
       reactionTimeouts.clear();
     };
-  }, [session, channelName, userId, fullName, avatarUrl, addReaction, toastCtx]);
+  }, [hasSession, channelName, userId, fullName, avatarUrl, addReaction]);
 
   // Track presence changes whenever user profile or timer state updates
   useEffect(() => {

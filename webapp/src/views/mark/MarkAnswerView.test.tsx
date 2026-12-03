@@ -5,12 +5,12 @@ import { Route, Routes } from "react-router";
 import { fakeSession, renderWithAuth } from "../../test/auth";
 import { mockAuthSession } from "../../test/mockSession";
 import { AiError } from "../../api/ai";
-import { markAnswerPhoto } from "../../api/aiMarkAnswer";
+import { markAnswerPhoto, markAnswerText } from "../../api/aiMarkAnswer";
 import { readMarking, parseMarkScheme } from "../../lib/photoMarking";
 import { MarkAnswerView } from "./MarkAnswerView";
 
 const record = vi.fn();
-vi.mock("../../api/aiMarkAnswer", () => ({ markAnswerPhoto: vi.fn() }));
+vi.mock("../../api/aiMarkAnswer", () => ({ markAnswerPhoto: vi.fn(), markAnswerText: vi.fn() }));
 vi.mock("../../hooks/useMisconceptions", async (orig) => ({
   ...(await orig<typeof import("../../hooks/useMisconceptions")>()),
   useRecordMisconceptions: () => record,
@@ -24,6 +24,7 @@ vi.mock("../../lib/studyImage", async (orig) => ({
 }));
 
 const mark = vi.mocked(markAnswerPhoto);
+const markText = vi.mocked(markAnswerText);
 const SCHEME_TEXT = "Water moves by osmosis (1)\nThrough a partially permeable membrane (2)";
 const scheme = parseMarkScheme(SCHEME_TEXT);
 
@@ -141,5 +142,38 @@ describe("mark my answer", () => {
     await fill();
     await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The marker didn’t answer. That’s on our side, not yours.");
+  });
+
+  it("marks a typed or pasted answer when the student switches to text mode", async () => {
+    markText.mockResolvedValueOnce(
+      readMarking({ points: [{ index: 0, awarded: true, evidence: "water moves by osmosis" }] }, scheme)!,
+    );
+    renderAt();
+    await userEvent.click(screen.getByRole("button", { name: "Type or paste answer" }));
+    await userEvent.type(screen.getByLabelText("Your answer"), "water moves by osmosis");
+    await fill({ withPhoto: false });
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+
+    expect(await screen.findByRole("heading", { name: "At least 1 of 3 marks" })).toBeInTheDocument();
+    expect(markText).toHaveBeenCalledTimes(1);
+    expect(markText.mock.calls[0][0]).toBe("water moves by osmosis");
+    expect(mark).not.toHaveBeenCalled();
+  });
+
+  it("offers to switch to type or paste when the image model is unavailable", async () => {
+    mark.mockRejectedValueOnce(
+      new AiError(
+        "Reading photos needs Learnora's image model, and it isn't available right now. Try again in a few minutes, or paste or type the text instead.",
+        { retryable: false, status: 422 },
+      ),
+    );
+    renderAt();
+    await fill();
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/image model/i);
+    await userEvent.click(screen.getByRole("button", { name: "Type or paste your answer instead" }));
+    expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mark scheme")).toHaveValue(SCHEME_TEXT);
   });
 });

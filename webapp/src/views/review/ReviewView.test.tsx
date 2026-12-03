@@ -1604,4 +1604,23 @@ describe("ReviewView daily drill count", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("does not query flashcards by deck_id=eq.daily-drill on Daily Drill", async () => {
+    const requestedDeckIds: string[] = [];
+    serve({ cards: [card()] });
+    server.use(
+      http.get(rest("flashcards"), ({ request }) => {
+        const url = new URL(request.url);
+        const deckParam = url.searchParams.get("deck_id");
+        if (deckParam) requestedDeckIds.push(deckParam);
+        return HttpResponse.json([card()]);
+      }),
+    );
+
+    renderReview("daily-drill", false);
+    expect(
+      await screen.findByText(/Daily 5-Minute Drill/i),
+    ).toBeInTheDocument();
+    expect(requestedDeckIds).toEqual([]);
+  });
 });

@@ -22,6 +22,48 @@
   gap: var(--s-4);
 }
 
+.modeSwitch {
+  display: inline-flex;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+
+.modeBtn {
+  min-height: var(--tap-min);
+  padding: 0 var(--s-4);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modeBtn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.modeBtnActive {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.modeBtn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+}
+
 .field {
   display: grid;
   gap: var(--s-2);

@@ -46,7 +46,7 @@ import { notesApi } from "./notes";
 import { decodeBase64UTF8, extractFlashcardJSON } from "../lib/aiJson";
 import { fenceUntrusted } from "../lib/actionTags";
 import { supabase } from "../lib/supabase";
-import { setMaterialProcessing } from "../lib/materialProcessing";
+import { setMaterialProcessing, touchMaterialProcessing } from "../lib/materialProcessing";
 import { sectionExcerpt, splitIntoParts } from "../lib/sourceExcerpt";
 import { insertDrawing, pickDrawableSection } from "../lib/noteDrawing";
 import { buildDiagramTaskPrompt } from "../lib/diagramPrompt";
@@ -646,6 +646,9 @@ export async function createStudyPackage(
   /* Never let a reporting error take down a generation that is otherwise
      fine. */
   const step = (message: string) => {
+    if (result.material?.id) {
+      touchMaterialProcessing(result.material.id);
+    }
     try {
       request.onProgress?.(message);
     } catch (err) {

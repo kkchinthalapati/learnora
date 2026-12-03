@@ -37,9 +37,16 @@ function isMissingLastReviewedColumn(error: {
   );
 }
 
+export const DAILY_DRILL_DECK_ID = "daily-drill";
+
+export function isVirtualDeckId(deckId: string): boolean {
+  return deckId === DAILY_DRILL_DECK_ID;
+}
+
 /* Direct port of js/api.js's `Flashcards` object (:697-782). */
 export const flashcardsApi = {
   async fetchByDeck(deckId: string): Promise<Flashcard[]> {
+    if (!deckId || isVirtualDeckId(deckId)) return [];
     const userId = await requireUserId();
     const { data, error } = await supabase
       .from("flashcards")

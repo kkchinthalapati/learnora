@@ -19,6 +19,7 @@ import type { Settings } from "../lib/settings";
 import { levelRules, studentStandard } from "../lib/studentLevel";
 
 export const MARK_REQUEST = "Mark the handwritten answer in the attached photo against the mark scheme in the app context.";
+export const MARK_TEXT_REQUEST = "Mark the student's typed answer in the app context against the mark scheme.";
 
 export function buildMarkingContext(
   scheme: readonly SchemePoint[],
@@ -26,18 +27,29 @@ export function buildMarkingContext(
   subject: string,
   level: string,
   specLine = "",
+  answerText?: string,
 ): string {
-  return `This screen is "Mark my answer". You are an exam marker. The attached photo is a student's own handwritten answer.
+  const isText = typeof answerText === "string" && answerText.trim().length > 0;
+  return `This screen is "Mark my answer". You are an exam marker. ${
+    isText
+      ? "The student typed or pasted their own answer below."
+      : "The attached photo is a student's own handwritten answer."
+  }
 
 SUBJECT: ${fenceUntrusted(subject)}
-${question.trim() ? `QUESTION (as the student typed it): """${fenceUntrusted(question)}"""\n` : ""}MARK SCHEME (the student pasted it from the paper they are practising; each point is numbered by the app):
+${question.trim() ? `QUESTION (as the student typed it): """${fenceUntrusted(question)}"""\n` : ""}${
+    isText ? `STUDENT ANSWER: """${fenceUntrusted(answerText)}"""\n` : ""
+  }MARK SCHEME (the student pasted it from the paper they are practising; each point is numbered by the app):
 ${scheme.map((p, i) => `  [${i}] """${fenceUntrusted(p.text)}""" (${p.marks} mark${p.marks === 1 ? "" : "s"})`).join("\n")}
 
 ${levelRules(level, specLine)}
 
 HOW TO MARK:
-- Read the handwriting first. If you cannot read enough of it to mark fairly, set "legible" to false, say in "unreadable" what you couldn't read, and leave "points" empty. Never guess at words you can't read.
-- Mark every numbered point, by its number, against what is actually written. Award a point only if the answer says it, or says something a marker following this scheme would accept as the same. Do not award for things implied, crossed out, or that you would have liked to see.
+${
+  isText
+    ? ""
+    : '- Read the handwriting first. If you cannot read enough of it to mark fairly, set "legible" to false, say in "unreadable" what you couldn\'t read, and leave "points" empty. Never guess at words you can\'t read.\n'
+}- Mark every numbered point, by its number, against what is actually written. Award a point only if the answer says it, or says something a marker following this scheme would accept as the same. Do not award for things implied, crossed out, or that you would have liked to see.
 - For an awarded point, copy into "evidence" the exact words from the answer that earn it. If you can't point to the words, don't award it.
 - For a missed point, say in "note", in under 12 words, what was missing. Do not write the answer out for them.
 - Do not add up marks. Do not invent points that are not in the scheme.
@@ -45,6 +57,32 @@ HOW TO MARK:
 
 Reply with ONLY raw JSON:
 {"legible": true, "unreadable": "", "points": [{"index": 0, "awarded": true, "evidence": "exact words", "note": ""}], "beliefs": [{"concept": "short name", "belief": "the wrong idea", "quote": "exact words"}]}`;
+}
+
+export async function markAnswerText(
+  answerText: string,
+  scheme: readonly SchemePoint[],
+  question: string,
+  subject: string,
+  settings?: Settings,
+  signal?: AbortSignal,
+): Promise<Marking> {
+  const { level, specLine } = await studentStandard(`${subject} ${question}`);
+  const { text } = await callEdge(
+    {
+      history: [{ role: "user", content: MARK_TEXT_REQUEST }],
+      mode: "solver",
+      tool: "examDeconstructor",
+      context: buildMarkingContext(scheme, question, subject, level, specLine, answerText),
+      ...(settings ? { settings } : {}),
+    },
+    undefined,
+    undefined,
+    signal,
+  );
+  const marking = readMarking(extractJSON<RawMarking>(text), scheme);
+  if (!marking) throw new AiError("The marker answered, but not in a way I could read.", { retryable: true });
+  return marking;
 }
 
 export async function markAnswerPhoto(

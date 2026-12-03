@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { flashcardsApi, type CardFields } from "../api/flashcards";
+import { flashcardsApi, isVirtualDeckId, type CardFields } from "../api/flashcards";
 import { useOptionalAuth } from "../context/auth";
 import { recordOfflineGrade } from "../lib/offlineCards";
 import { submitSrsReview, type SrsReviewPayload } from "../lib/offlineSync";
@@ -18,11 +18,11 @@ export function useFlashcards() {
   });
 }
 
-export function useFlashcardsByDeck(deckId: string) {
+export function useFlashcardsByDeck(deckId: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: flashcardsKeys.byDeck(deckId),
     queryFn: () => flashcardsApi.fetchByDeck(deckId),
-    enabled: !!deckId,
+    enabled: (options?.enabled ?? true) && !!deckId && !isVirtualDeckId(deckId),
   });
 }
 
@@ -34,10 +34,11 @@ export function useFlashcardsDueCount(options?: { enabled?: boolean }) {
   });
 }
 
-export function useAllDueFlashcards(limit = 50) {
+export function useAllDueFlashcards(limit = 50, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: flashcardsKeys.allDue(limit),
     queryFn: () => flashcardsApi.fetchAllDue(limit),
+    enabled: options?.enabled ?? true,
   });
 }
 

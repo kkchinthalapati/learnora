@@ -216,10 +216,57 @@ export interface DerivedMaterialStatus {
   stageFailures?: Array<{ stage: string; message: string }>;
 }
 
+/** A note-generation job that has not reported progress in 10 minutes is
+ *  treated as timed out so a dropped tab or stalled edge call never leaves
+ *  "Writing notes…" stuck for days, while active multi-part jobs heartbeat. */
+export const PROCESSING_STALE_MS = 10 * 60 * 1000;
+const HEARTBEAT_SYNC_MS = 60 * 1000;
+const STALE_ERROR_MESSAGE = "Notes didn't finish in time. Try again or delete this lesson.";
+
+/** Bump `updatedAt` while a long-running multi-part job is still making
+ *  progress, syncing to the server at most once per minute. */
+export function touchMaterialProcessing(
+  materialId: string,
+  now = Date.now(),
+): void {
+  const records = loadRecords();
+  const existing = records.get(materialId);
+  if (!existing || existing.status !== "processing") return;
+  const shouldSync = now - existing.updatedAt >= HEARTBEAT_SYNC_MS;
+  const updated: MaterialProcessingRecord = {
+    ...existing,
+    updatedAt: now,
+  };
+  records.set(materialId, updated);
+  persistRecords(records);
+  notify();
+  if (shouldSync) syncToRow(updated);
+}
+
+export function isProcessingStale(
+  updatedAt: string | number | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (updatedAt === null || updatedAt === undefined) return false;
+  const ts = typeof updatedAt === "number" ? updatedAt : Date.parse(updatedAt);
+  return Number.isFinite(ts) && now - ts > PROCESSING_STALE_MS;
+}
+
+export function isMaterialActivelyProcessing(
+  material: Material,
+  now = Date.now(),
+): boolean {
+  return (
+    material.processing_status === "pending" &&
+    !isProcessingStale(material.processing_updated_at || material.created_at, now)
+  );
+}
+
 export function deriveMaterialStatus(
   material: Material,
   notesCount: number,
   record?: MaterialProcessingRecord | null,
+  now = Date.now(),
 ): DerivedMaterialStatus {
   const localRecord =
     record !== undefined ? record : getMaterialProcessing(material.id);
@@ -231,11 +278,26 @@ export function deriveMaterialStatus(
     (!localRecord ||
       (material.processing_updated_at &&
         Date.parse(material.processing_updated_at) > localRecord.updatedAt));
-  if (rowNewer) return rowStatus;
+  if (rowNewer) {
+    if (
+      rowStatus.status === "processing" &&
+      isProcessingStale(material.processing_updated_at || material.created_at, now)
+    ) {
+      return { status: "failed", error: STALE_ERROR_MESSAGE };
+    }
+    return rowStatus;
+  }
   const activeRecord = localRecord;
 
   if (activeRecord) {
     if (activeRecord.status === "processing") {
+      if (isProcessingStale(activeRecord.updatedAt, now)) {
+        return {
+          status: "failed",
+          error: STALE_ERROR_MESSAGE,
+          stageFailures: activeRecord.stageFailures,
+        };
+      }
       return {
         status: "processing",
         error: activeRecord.error,
@@ -263,6 +325,10 @@ export function deriveMaterialStatus(
 
   if (notesCount > 0) {
     return { status: "completed" };
+  }
+
+  if (isProcessingStale(material.processing_updated_at || material.created_at, now)) {
+    return { status: "failed", error: STALE_ERROR_MESSAGE };
   }
 
   return {
