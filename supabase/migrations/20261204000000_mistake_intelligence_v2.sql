@@ -8,6 +8,12 @@
 --    losing their prior resolution history.
 -- 3. Adds tasks.misconception_id + partial unique index so scheduled check-backs
 --    can be surfaced in Plan/Tasks idempotently without duplicate tasks.
+--
+-- Revert:
+--   drop index if exists public.tasks_user_open_misconception_idx;
+--   alter table public.tasks drop column if exists misconception_id;
+--   alter table public.misconceptions drop column if exists reappeared_count;
+--   (plus restore prior misconceptions_error_type_check & functions from 20261005010000_mistake_loop.sql)
 
 alter table public.misconceptions
   add column if not exists reappeared_count integer not null default 0;
