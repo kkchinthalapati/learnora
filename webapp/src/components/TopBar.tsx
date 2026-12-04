@@ -36,6 +36,8 @@ export const TOP_DESTINATIONS: ReadonlyArray<{
 }> = [
   { to: "/", label: "Home", icon: "dashboard", destination: "home" },
   { to: "/subjects", label: "Subjects", icon: "layers", destination: "subjects" },
+  { to: "/study", label: "Practice", icon: "target", destination: "practice" },
+  { to: "/plan", label: "Plan", icon: "calendar", destination: "plan" },
   { to: "/analytics", label: "Progress", icon: "activity", destination: "progress" },
 ];
 
@@ -87,7 +89,7 @@ export function TopBar() {
                 aria-current={exact ? "page" : active ? "true" : undefined}
               >
                 {item.label}
-                {item.destination === "subjects" && dueCount > 0 ? (
+                {item.destination === "practice" && dueCount > 0 ? (
                   <span className={styles.badge}>
                     {dueCount}
                     <span className={styles.srOnly}> cards due</span>
@@ -241,13 +243,6 @@ function ProfileMenu({
             <span className={styles.menuName}>{name || "Your account"}</span>
             {email ? <span className={styles.menuEmail}>{email}</span> : null}
           </div>
-          {/* Plan holds the exams /study plans around, and Library every
-              card set, quiz and notebook; neither was reachable from the
-              nav before (audit F-07). */}
-          <Link role="menuitem" to="/plan" className={styles.menuItem}>
-            <Icon name="calendar" size={16} />
-            Plan and exams
-          </Link>
           <Link role="menuitem" to="/library" className={styles.menuItem}>
             <Icon name="book-open" size={16} />
             Library

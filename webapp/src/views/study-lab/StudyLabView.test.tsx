@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { StudyLabView } from "./StudyLabView";
@@ -65,7 +65,9 @@ function renderLab(entry = "/study") {
 }
 
 const steps = () =>
-  screen.getAllByRole("listitem").map((li) => li.firstChild?.textContent);
+  within(screen.getAllByRole("list")[0])
+    .getAllByRole("listitem")
+    .map((li) => li.firstChild?.textContent);
 
 describe("StudyLabView", () => {
   beforeEach(() => {
@@ -180,6 +182,45 @@ describe("StudyLabView", () => {
     renderLab("/study?finished=r1");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Session done: 3 activities on Hydrolysis.",
+    );
+  });
+
+  it("links to Daily Drill, Exam Detective, Mark my answer, and Saved quizzes", () => {
+    renderLab();
+    const tools = screen.getByRole("region", { name: "Revision & exam tools" });
+    expect(within(tools).getByRole("link", { name: /Daily 5-Minute Drill/ })).toHaveAttribute(
+      "href",
+      "/review/daily-drill",
+    );
+    expect(within(tools).getByRole("link", { name: /Exam Detective/ })).toHaveAttribute(
+      "href",
+      "/exam-detective",
+    );
+    expect(within(tools).getByRole("link", { name: /Mark my answer/ })).toHaveAttribute("href", "/mark");
+    expect(within(tools).getByRole("link", { name: /Saved quizzes/ })).toHaveAttribute(
+      "href",
+      "/library/quizzes",
+    );
+  });
+
+  it("surfaces due check-backs and unresolved weak concepts in Revision & exam tools", () => {
+    const pastDue = new Date(Date.now() - 86_400_000).toISOString();
+    ledger.mockReturnValue({
+      ranked: [
+        row({ id: "m-check", concept: "Osmosis", subject: "Biology", repairedAt: pastDue, retestDueAt: pastDue }),
+        row({ id: "m-weak", concept: "Hydrolysis", subject: "Chemistry", repairedAt: null, retestDueAt: null }),
+      ],
+      isPending: false,
+    });
+    renderLab();
+    const tools = screen.getByRole("region", { name: "Revision & exam tools" });
+    expect(within(tools).getByRole("link", { name: /Check back: Osmosis/ })).toHaveAttribute(
+      "href",
+      "/check-back/m-check",
+    );
+    expect(within(tools).getByRole("link", { name: /Target weak concept: Hydrolysis/ })).toHaveAttribute(
+      "href",
+      "/study/new?mode=explain&topic=Hydrolysis",
     );
   });
 });

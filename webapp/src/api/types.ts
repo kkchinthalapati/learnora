@@ -8,6 +8,7 @@ export interface Task {
   text: string;
   is_done: boolean;
   due_date: string | null;
+  misconception_id?: string | null;
 }
 
 export interface Exam {

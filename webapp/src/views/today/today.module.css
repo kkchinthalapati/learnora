@@ -610,6 +610,11 @@
   padding: 0 var(--s-4);
 }
 
+.rowAction {
+  grid-column: 4;
+  justify-self: end;
+}
+
 .row + .row {
   border-top: 1px solid var(--hairline);
 }
@@ -756,6 +761,10 @@
 
   .row {
     grid-template-columns: 10px minmax(0, 1fr) auto;
+  }
+
+  .rowAction {
+    grid-column: 3;
   }
 
   /* "Argue with past you" drops under the title, so "Fix it" keeps its

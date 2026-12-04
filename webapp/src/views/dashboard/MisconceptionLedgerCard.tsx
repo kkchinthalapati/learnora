@@ -4,7 +4,12 @@ import { habitHref, habitSentence, habitsForStudent } from "../../lib/errorHabit
 import { useNavigate } from "react-router";
 import { MisconceptionRepair } from "../../components/learning/MisconceptionRepair";
 import { detectFromDiagnosis } from "../../lib/misconceptionCatalogue";
-import { isNamedPattern, mistakeTitle } from "../../lib/mistakeLoop";
+import {
+  isNamedPattern,
+  LIFECYCLE_STAGE_LABEL,
+  mistakeLifecycleStage,
+  mistakeTitle,
+} from "../../lib/mistakeLoop";
 import { Button } from "../../components/Button";
 import { ButtonLink } from "../../components/ButtonLink";
 import { canArguePastYou, pastYouHref } from "../../lib/pastYou";
@@ -39,9 +44,14 @@ import { checkBackHref, mixUpState, shortDate } from "../../lib/checkBack";
    severity. "Blocking" in red read as a telling-off; a state with a date
    reads as a plan. */
 function stateBadge(m: Misconception, now: Date): { label: string; tone: "ready" | "fixing" } {
-  if (mixUpState(m, now) === "check_back_ready") return { label: "Check-back ready", tone: "ready" };
-  if (m.retestDueAt) return { label: `Check ${shortDate(m.retestDueAt)}`, tone: "fixing" };
-  return { label: "Fixing", tone: "fixing" };
+  const stage = mistakeLifecycleStage(m, now);
+  if (stage === "check_back_ready" || stage === "reappeared") {
+    return { label: LIFECYCLE_STAGE_LABEL[stage], tone: "ready" };
+  }
+  if (stage === "awaiting_revisit" && m.retestDueAt) {
+    return { label: `Check ${shortDate(m.retestDueAt)}`, tone: "fixing" };
+  }
+  return { label: LIFECYCLE_STAGE_LABEL[stage], tone: "fixing" };
 }
 
 /* The five Study modes are the names students see now (2026-09 redesign);

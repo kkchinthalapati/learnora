@@ -54,7 +54,13 @@ export interface CustomTheme {
 }
 
 export const APPEARANCE_DEFAULTS: AppearanceState = Object.freeze({
-  mode: "dark",
+  /* "system", not "dark": the landing page (landing.css) paints white paper
+     in a light setting and the ink-blue book at night, so a student who signs
+     up from it lands in the theme they were just reading. Dark is still the
+     theme the app is designed and checked in first (DESIGN.md 0.7) — a device
+     set to dark gets it without opening Settings. This only decides the case
+     where nothing is stored; a picked mode is never overridden. */
+  mode: "system",
   accent: "default",
   sidebar: "glass",
   bg: "none",

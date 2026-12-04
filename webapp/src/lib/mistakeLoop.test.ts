@@ -206,6 +206,11 @@ describe("matching a wrong answer", () => {
     [{ question: "Name the capital", chosen: "Lyon", correct: "Paris", timedOut: true }, "time"],
     [{ question: "Which gas do plants take in?", chosen: "Oxygen", correct: "Carbon dioxide" }, "concept"],
     [{ question: "Solve x", chosen: "3.5 cm", correct: "3.2 cm" }, "calculation"],
+    [{ question: "Why does osmosis slow down?", chosen: "Less energy", correct: "Because solute concentration equalises", confidence: "guess" as const }, "guess"],
+    [{ question: "Balance the equation for combustion", chosen: "2CH4", correct: "CH4 + 2O2 -> CO2 + 2H2O" }, "method"],
+    [{ question: "State the unit of electrical resistance", chosen: "Volt", correct: "Ohm" }, "memory"],
+    [{ question: "Explain active transport", chosen: "Moves molecules", correct: "Moves molecules against a concentration gradient using ATP energy from respiration" }, "incomplete"],
+    [{ question: "Check this", chosen: "x", correct: "Another answer" }, "uncertain"],
   ] as const)("classifies %o as %s", (answer, type) => {
     expect(classifyError(answer)).toBe(type);
   });
@@ -308,5 +313,55 @@ describe("provisional labels in AI prompts", () => {
     const prompt = formatMisconceptionsForPrompt([once, twice], { now: new Date(at(1)) });
     expect(prompt).not.toContain("One-off guess");
     expect(prompt).toMatch(/Repeated pattern.*unverified AI reading/);
+  });
+});
+
+describe("reappeared tracking and lifecycle stages", () => {
+  it("increments reappearedCount when a resolved misconception sees fresh evidence and classifies lifecycle stages", async () => {
+    const { applyObservation, mistakeLifecycleStage } = await import("./mistakeLoop");
+    const resolvedState = {
+      status: "resolved" as const,
+      timesObserved: 1,
+      timesCorrected: 1,
+      repairedAt: at(0),
+      retestDueAt: null,
+      resolvedAt: at(3),
+      reappearedCount: 0,
+      excludedQuestionKeys: ["q1"],
+    };
+    const reopened = applyObservation(resolvedState, {
+      kind: "evidence",
+      occurredAt: at(5),
+      questionKey: "q2",
+    });
+    expect(reopened.status).toBe("open");
+    expect(reopened.reappearedCount).toBe(1);
+    expect(reopened.resolvedAt).toBeNull();
+
+    const now = new Date(at(5));
+    expect(
+      mistakeLifecycleStage(
+        ledgerRow({ status: "open", reappearedCount: 1, repairedAt: null }),
+        now,
+      ),
+    ).toBe("reappeared");
+    expect(
+      mistakeLifecycleStage(
+        ledgerRow({ status: "open", timesObserved: 2, repairedAt: null }),
+        now,
+      ),
+    ).toBe("needs_explanation");
+    expect(
+      mistakeLifecycleStage(
+        ledgerRow({ status: "open", repairedAt: at(2), retestDueAt: at(6) }),
+        now,
+      ),
+    ).toBe("awaiting_revisit");
+    expect(
+      mistakeLifecycleStage(
+        ledgerRow({ status: "open", repairedAt: at(1), retestDueAt: at(4) }),
+        now,
+      ),
+    ).toBe("check_back_ready");
   });
 });

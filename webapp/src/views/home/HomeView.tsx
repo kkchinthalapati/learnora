@@ -18,6 +18,7 @@ import { useAllDecks } from "../../hooks/useDecks";
 import { useFolders } from "../../hooks/useFolders";
 import { useMaterials } from "../../hooks/useMaterials";
 import { useMisconceptions } from "../../hooks/useMisconceptions";
+import { useTasks } from "../../hooks/useTasks";
 import { isLoopSupported } from "../../api/misconceptions";
 import {
   activityHref,
@@ -49,6 +50,7 @@ import styles from "./home.module.css";
  * chart; history and the ledger in full live on Progress. */
 
 const LESSON_LIMIT = 6;
+const TASK_LIMIT = 3;
 
 export function HomeView() {
   const now = useMemo(() => new Date(), []);
@@ -63,6 +65,7 @@ export function HomeView() {
   const dueCount = due.data ?? 0;
   const { ranked: misconceptions, all: ledger, isPending: ledgerPending } = useMisconceptions();
   const exams = useExams();
+  const tasks = useTasks();
 
   const decks = useAllDecks();
   const progress = useMemo(
@@ -112,6 +115,19 @@ export function HomeView() {
 
   const allLessons = useMemo(() => materials.data ?? [], [materials.data]);
   const lessons = allLessons.slice(0, LESSON_LIMIT);
+  const upcomingTasks = useMemo(
+    () =>
+      (tasks.data ?? [])
+        .filter((t) => !t.is_done)
+        .sort((a, b) => {
+          if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
+          if (a.due_date) return -1;
+          if (b.due_date) return 1;
+          return 0;
+        })
+        .slice(0, TASK_LIMIT),
+    [tasks.data],
+  );
   const subjects = useMemo(
     () =>
       homeSubjects({
@@ -246,6 +262,39 @@ export function HomeView() {
           </>
         ) : null}
       </section>
+
+      {upcomingTasks.length > 0 ? (
+        <section className={styles.section} aria-labelledby="home-tasks">
+          <SectionHeader
+            id="home-tasks"
+            title="Upcoming tasks"
+            action={
+              <Link to="/tasks" className={styles.quietLink}>
+                All tasks
+              </Link>
+            }
+          />
+          <ListRows label="Upcoming tasks">
+            {upcomingTasks.map((t) => (
+              <ListRow
+                key={t.id}
+                icon="check-circle"
+                title={t.text}
+                meta={
+                  t.due_date
+                    ? t.due_date < today
+                      ? `Overdue · ${t.due_date}`
+                      : t.due_date === today
+                        ? "Due today"
+                        : `Due ${t.due_date}`
+                    : "Task"
+                }
+                to="/tasks"
+              />
+            ))}
+          </ListRows>
+        </section>
+      ) : null}
 
       <section className={styles.section} aria-labelledby="home-add">
         <SectionHeader id="home-add" title="Learn something new" />

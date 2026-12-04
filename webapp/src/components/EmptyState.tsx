@@ -31,7 +31,7 @@ export function EmptyState({
   return (
     <div className={classes}>
       {icon ? <Icon name={icon} size={32} className={styles.icon} /> : null}
-      {title ? <p className={styles.title}>{title}</p> : null}
+      {title ? <h2 className={styles.title}>{title}</h2> : null}
       <p>{message}</p>
       {children ? <div className={styles.actions}>{children}</div> : null}
     </div>

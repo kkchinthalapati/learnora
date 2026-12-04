@@ -120,6 +120,19 @@ export const materials = [
     created_at: daysAgo(9),
   },
   {
+    /* A second Biology lesson, so the subject's move buttons have something
+       to swap with (views/subjects/SubjectView.tsx only shows them when a
+       subject has more than one lesson). */
+    id: "m-3",
+    user_id: USER_ID,
+    folder_id: "f-bio",
+    title: "Diffusion and osmosis",
+    type: "text" as const,
+    raw_content: "Diffusion is the net movement of particles down a concentration gradient…",
+    storage_path: null,
+    created_at: daysAgo(3),
+  },
+  {
     id: "m-2",
     user_id: USER_ID,
     folder_id: "f-chem",

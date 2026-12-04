@@ -3,6 +3,7 @@ import { NavLink, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { boardroomApi } from "../../api/boardroom";
 import { Button } from "../../components/Button";
+import { ButtonLink } from "../../components/ButtonLink";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { friendlyErrorMessage } from "../../lib/friendlyError";
@@ -43,7 +44,11 @@ export function BoardroomView() {
   if (!isFlagOn("boardroom")) {
     return (
       <div className={styles.shell} style={{ display: "block" }}>
-        <EmptyState icon="lock" title="The Boardroom isn’t open" message="It is switched off for this browser." />
+        <EmptyState icon="lock" title="The Boardroom isn’t open" message="It is switched off for this browser.">
+          <ButtonLink to="/" variant="secondary">
+            Back to Home
+          </ButtonLink>
+        </EmptyState>
       </div>
     );
   }

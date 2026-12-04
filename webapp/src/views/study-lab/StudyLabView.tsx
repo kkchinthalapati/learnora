@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useOptionalAuth } from "../../context/auth";
 import { clearPendingTopic, readPendingTopic } from "../../lib/pendingTopic";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { ListRow, ListRows } from "../../components/ListRow";
 import { PageHeader } from "../../components/PageHeader";
+import { SectionHeader } from "../../components/SectionHeader";
 import { Icon } from "../../components/Icon";
 import type { IconName } from "../../components/icons";
 import { useExams } from "../../hooks/useExams";
 import { useFlashcardsDueCount } from "../../hooks/useFlashcards";
 import { useFolders } from "../../hooks/useFolders";
 import { useMisconceptions } from "../../hooks/useMisconceptions";
+import { checkBackHref } from "../../lib/checkBack";
+import { needsRepair, retestsDue } from "../../lib/mistakeLoop";
 import {
   activityHref,
   examContext,
@@ -241,11 +245,65 @@ export function StudyLabView() {
         </section>
       ) : null}
 
-      <p className={styles.footnote}>
-        Or take a saved quiz from the{" "}
-        <Link to="/library/quizzes">Library</Link>, or find the traps in past
-        papers with <Link to="/exam-detective">Exam Detective</Link>.
-      </p>
+      <section aria-labelledby="lab-tools">
+        <SectionHeader id="lab-tools" title="Revision & exam tools" />
+        <ListRows label="Revision and exam tools">
+          {(() => {
+            const dueChecks = retestsDue(ranked, new Date());
+            const nextCheck = dueChecks[0];
+            const weak = ranked.filter(needsRepair);
+            const topWeak = weak[0];
+            return (
+              <>
+                {nextCheck ? (
+                  <ListRow
+                    icon="check-circle"
+                    title={`Check back: ${nextCheck.concept}`}
+                    meta={`${nextCheck.subject ? `${nextCheck.subject} · ` : ""}1 new question to confirm your fix`}
+                    to={checkBackHref(nextCheck.id)}
+                  />
+                ) : null}
+                {topWeak ? (
+                  <ListRow
+                    icon="help-circle"
+                    title={`Target weak concept: ${topWeak.concept}`}
+                    meta={`${topWeak.subject ? `${topWeak.subject} · ` : ""}${weak.length} unresolved ${weak.length === 1 ? "concept" : "concepts"}`}
+                    to={newSessionHref("explain", { topic: topWeak.concept })}
+                  />
+                ) : null}
+              </>
+            );
+          })()}
+          <ListRow
+            icon="layers"
+            title="Daily 5-Minute Drill"
+            meta={
+              (due.data ?? 0) > 0
+                ? `${due.data} ${due.data === 1 ? "card" : "cards"} due across your lessons`
+                : "Spaced flashcard review across all your lessons"
+            }
+            to="/review/daily-drill"
+          />
+          <ListRow
+            icon="target"
+            title="Exam Detective"
+            meta="Spot the 7 recurring trap patterns in past-paper questions"
+            to="/exam-detective"
+          />
+          <ListRow
+            icon="file-text"
+            title="Mark my answer"
+            meta="Check a photographed or typed answer against a mark scheme"
+            to="/mark"
+          />
+          <ListRow
+            icon="book-open"
+            title="Saved quizzes"
+            meta="Take or review a quiz from your library"
+            to="/library/quizzes"
+          />
+        </ListRows>
+      </section>
     </div>
   );
 }

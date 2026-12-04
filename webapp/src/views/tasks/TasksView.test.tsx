@@ -41,6 +41,16 @@ function serveTasks(initial: Task[]) {
 
   server.use(
     http.get(REST, () => HttpResponse.json([...rowsById.values()])),
+    http.post(REST, async ({ request }) => {
+      const body = (await request.json()) as Partial<Task> | Partial<Task>[];
+      const item = Array.isArray(body) ? body[0] : body;
+      const created = task({
+        ...item,
+        id: Math.max(0, ...rowsById.keys()) + 1,
+      });
+      rowsById.set(created.id, created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
     http.patch(REST, async ({ request }) => {
       const patch = (await request.json()) as Partial<Task>;
       const row = rowsById.get(idOf(request));
@@ -676,6 +686,53 @@ describe("TasksView", () => {
       await user.click(focusBtn);
 
       expect(await screen.findByText("Timer view")).toBeInTheDocument();
+    });
+
+    it("surfaces scheduled check-backs and links them to tasks without duplicates", async () => {
+      const user = userEvent.setup();
+      serveTasks([]);
+      server.use(
+        http.get(`${SUPABASE_URL}/rest/v1/misconceptions`, () =>
+          HttpResponse.json([
+            {
+              id: "m-due",
+              subject: "Biology",
+              concept: "Osmosis",
+              concept_key: "osmosis",
+              summary: "Water moves toward dilute side",
+              status: "open",
+              severity: "moderate",
+              origin_tool: "quiz",
+              times_observed: 1,
+              times_corrected: 0,
+              first_seen_at: "2026-10-01T00:00:00Z",
+              last_seen_at: "2026-10-01T00:00:00Z",
+              resolved_at: null,
+              repaired_at: "2026-10-01T00:00:00Z",
+              retest_due_at: "2026-10-03T00:00:00Z",
+              excluded_question_keys: [],
+            },
+          ]),
+        ),
+      );
+      renderWithAuth(
+        <Routes>
+          <Route path="/tasks" element={<TasksView />} />
+        </Routes>,
+        { session: fakeSession() },
+        { initialEntries: ["/tasks"] },
+      );
+
+      const section = await screen.findByRole("region", { name: "Scheduled check-backs" });
+      expect(within(section).getByText(/Osmosis/)).toBeInTheDocument();
+      expect(within(section).getByRole("link", { name: "Check back" })).toHaveAttribute(
+        "href",
+        "/check-back/m-due",
+      );
+
+      await user.click(within(section).getByRole("button", { name: "Add to tasks" }));
+      expect(await within(section).findByText("In your tasks")).toBeInTheDocument();
+      expect(within(section).queryByRole("button", { name: "Add to tasks" })).not.toBeInTheDocument();
     });
   });
 });

@@ -2,7 +2,17 @@
  * 260px plan panel and a centre column (max 820px) with the composer pinned
  * under it. Every mode draws inside the same shell. */
 
+/* Focus mode renders outside AppShell, so the session wears the exercise
+   book itself (styles/paper.module.css, DESIGN.md 0.8): ruled paper and the
+   margin line, on the whole page. The column it is placed from is .column's
+   text (820px box less its 48px side padding), and --paper-shift moves that
+   centre right by half the plan panel once the panel is showing — the centre
+   column is centred on the space beside the panel, not on the viewport. */
 .shell {
+  composes: page from "../../styles/paper.module.css";
+  --page-column: 724px;
+  --paper-gutter: var(--s-12);
+  --paper-shift: 0px;
   height: 100vh;
   height: 100dvh;
   display: grid;
@@ -11,7 +21,7 @@
      sized itself to the top bar's five mode buttons (565px) and pushed the
      composer's Send button off a phone screen. */
   grid-template-columns: minmax(0, 1fr);
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
 }
 
@@ -845,6 +855,12 @@ button[data-rank="primary"] .ratingKey {
     display: none;
   }
 
+  /* No panel beside the writing page, so the column is back at the page's
+     own centre. */
+  .shell {
+    --paper-shift: 0px;
+  }
+
   .planOpen {
     position: fixed;
     top: var(--topbar-height);
@@ -864,9 +880,18 @@ button[data-rank="primary"] .ratingKey {
   }
 }
 
+@media (min-width: 1280px) {
+  /* Half the plan panel: the writing column is centred on the space to its
+     right, so the margin line shifts with it. */
+  .shell {
+    --paper-shift: calc(var(--session-plan-width) / 2);
+  }
+}
+
 @media (max-width: 767px) {
   .shell {
     grid-template-rows: auto minmax(0, 1fr);
+    --paper-gutter: var(--s-4);
   }
 
   .shellRun {

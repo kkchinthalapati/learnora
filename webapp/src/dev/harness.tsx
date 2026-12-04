@@ -829,16 +829,14 @@ function install(supabaseUrl: string) {
       const eqFilters = [...new URL(url).searchParams.entries()].filter(
         ([col, value]) => col !== "user_id" && value.startsWith("eq."),
       );
+      const matchesFilters = (row: unknown) =>
+        eqFilters.every(
+          ([col, value]) =>
+            !(col in (row as object)) ||
+            String((row as Record<string, unknown>)[col]) === decodeURIComponent(value.slice(3)),
+        );
       const rows =
-        method === "GET" || method === "HEAD"
-          ? allRows.filter((row) =>
-              eqFilters.every(
-                ([col, value]) =>
-                  !(col in (row as object)) ||
-                  String((row as Record<string, unknown>)[col]) === decodeURIComponent(value.slice(3)),
-              ),
-            )
-          : allRows;
+        method === "GET" || method === "HEAD" ? allRows.filter(matchesFilters) : allRows;
 
       /* Writes: echo the payload back so optimistic UI settles instead of
          rolling back with an error toast. */
@@ -853,6 +851,16 @@ function install(supabaseUrl: string) {
           /* a write with no JSON body is fine — nothing to echo */
         }
         const echoed = Array.isArray(body) ? body : body ? [body] : [];
+        /* A PATCH really changes the fixture rows it targeted, so a refetch
+           shows the update rather than undoing it — lesson reordering writes
+           `position` and then asks for the list again. */
+        if (method === "PATCH") {
+          for (const patch of echoed) {
+            for (const row of allRows) {
+              if (matchesFilters(row)) Object.assign(row as object, patch);
+            }
+          }
+        }
         if (table === "learning_events" && method === "POST") {
           for (const row of echoed) {
             if (

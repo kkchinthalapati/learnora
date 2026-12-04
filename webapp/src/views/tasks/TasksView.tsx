@@ -1,8 +1,12 @@
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Skeleton } from "../../components/Skeleton";
+import { useMisconceptions } from "../../hooks/useMisconceptions";
 import { useAddTask, useTasks } from "../../hooks/useTasks";
+import { checkBackHref, mixUpState, shortDate } from "../../lib/checkBack";
+import { mistakeTitle } from "../../lib/mistakeLoop";
 import { useTranslation } from "../../hooks/useTranslation";
 import { useToast } from "../../context/toast";
 import { TaskItem } from "./TaskItem";
@@ -38,6 +42,7 @@ function taskMatchesFilter(task: Task, filter: TaskFilter, today: string) {
 
 export function TasksView() {
   const { data: tasks, isPending, isError, error } = useTasks();
+  const { all: misconceptions } = useMisconceptions();
   const addTask = useAddTask();
   const { showToast } = useToast();
   const { toggle, rename, setDueDate, remove, visible } = useTaskActions();
@@ -79,6 +84,16 @@ export function TasksView() {
   }
 
   const today = localDateStr();
+  const now = new Date();
+  const scheduledCheckBacks = misconceptions
+    .filter((m) => m.status !== "resolved" && m.repairedAt && m.retestDueAt)
+    .sort((a, b) => new Date(a.retestDueAt!).getTime() - new Date(b.retestDueAt!).getTime())
+    .slice(0, 5);
+  const openLinkedMisconceptions = new Set(
+    (tasks ?? [])
+      .filter((t) => !t.is_done && t.misconception_id)
+      .map((t) => t.misconception_id as string),
+  );
   const ordered = tasks ? sortTasksByUrgency(visible(tasks)) : [];
   const filteredTasks = ordered.filter((task) =>
     taskMatchesFilter(task, filter, today),
@@ -277,6 +292,63 @@ export function TasksView() {
           )}
         </section>
       )}
+
+      {scheduledCheckBacks.length > 0 ? (
+        <section className={styles.taskSection} aria-labelledby="scheduled-checkbacks-title">
+          <div className={styles.taskToolbar}>
+            <div>
+              <h2 id="scheduled-checkbacks-title" className={styles.regionTitle}>
+                Scheduled check-backs
+              </h2>
+              <p className={styles.taskCounts}>
+                Delayed checks to confirm earlier mistakes stayed fixed.
+              </p>
+            </div>
+          </div>
+          <ul className={styles.list}>
+            {scheduledCheckBacks.map((m) => {
+              const ready = mixUpState(m, now) === "check_back_ready";
+              const linked = openLinkedMisconceptions.has(m.id);
+              const dueIso = localDateStr(new Date(m.retestDueAt!));
+              return (
+                <li key={m.id} className={styles.taskGroup}>
+                  <div className={styles.groupHeading}>
+                    <span>
+                      {m.subject ? `${m.subject} · ` : ""}
+                      {mistakeTitle(m)}
+                    </span>
+                    <span>{ready ? "Ready now" : `Due ${shortDate(m.retestDueAt!)}`}</span>
+                  </div>
+                  <div className={styles.filters}>
+                    {ready ? (
+                      <Link to={checkBackHref(m.id)} className={styles.pillBtn}>
+                        Check back
+                      </Link>
+                    ) : null}
+                    {linked ? (
+                      <span className={styles.taskCounts}>In your tasks</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.pillBtn}
+                        onClick={() =>
+                          addTask.mutate({
+                            text: `Check back: ${m.concept}`,
+                            dueDate: dueIso,
+                            misconceptionId: m.id,
+                          })
+                        }
+                      >
+                        Add to tasks
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

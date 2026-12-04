@@ -30,6 +30,7 @@ import {
   type CatalogueCheck,
   type KnownMisconception,
 } from "./misconceptionCatalogue";
+import type { Confidence } from "../components/learning/options";
 import type { Misconception, MisconceptionStatus } from "./misconceptions";
 import { questionKey } from "./questionKey";
 
@@ -38,7 +39,16 @@ export { observationKey, questionKey } from "./questionKey";
 export const RESOLVE_AFTER_DAYS = 2;
 const DAY_MS = 86_400_000;
 
-export type ErrorType = "concept" | "misread" | "calculation" | "time";
+export type ErrorType =
+  | "concept"
+  | "misread"
+  | "calculation"
+  | "time"
+  | "memory"
+  | "method"
+  | "incomplete"
+  | "guess"
+  | "uncertain";
 export type LoopKind = "evidence" | "correction" | "repair";
 
 /* ── The resolution rule ─────────────────────────────────────────────────── */
@@ -50,6 +60,7 @@ export interface LoopState {
   repairedAt: string | null;
   retestDueAt: string | null;
   resolvedAt: string | null;
+  reappearedCount?: number;
   excludedQuestionKeys: string[];
 }
 
@@ -60,6 +71,7 @@ export const EMPTY_LOOP_STATE: LoopState = Object.freeze({
   repairedAt: null,
   retestDueAt: null,
   resolvedAt: null,
+  reappearedCount: 0,
   excludedQuestionKeys: [],
 }) as LoopState;
 
@@ -92,6 +104,10 @@ export function applyObservation(state: LoopState, obs: LoopObservation): LoopSt
       repairedAt: null,
       retestDueAt: null,
       resolvedAt: null,
+      reappearedCount:
+        state.status === "resolved"
+          ? (state.reappearedCount ?? 0) + 1
+          : (state.reappearedCount ?? 0),
       excludedQuestionKeys: withKey(state.excludedQuestionKeys, obs.questionKey),
     };
   }
@@ -161,6 +177,7 @@ export interface WrongAnswerFacts {
   correct: string;
   topic?: string | null;
   timedOut?: boolean;
+  confidence?: Confidence | null;
   /** Set when the chosen option is a distractor mapped to a catalogue
    *  misconception (question_bank.distractor_misconceptions). */
   misconceptionId?: string | null;
@@ -184,13 +201,26 @@ const NUMBER_RE = /^[-+−]?\d[\d,]*(\.\d+)?\s*[a-zA-Z%°/²³]*$/;
 /* Words that flip what a question asks for. Choosing the answer to the
    un-flipped question is a misreading, not a gap in knowledge. */
 const FLIP_RE = /\b(NOT|EXCEPT|LEAST|FALSE|INCORRECT)\b/;
+const METHOD_RE = /\b(derive|balance|solve|steps?|method|procedure|arrange|order|convert|substitute)\b/i;
+const MEMORY_RE = /\b(define|state|name the|which year|who|when was|unit of|formula for|symbol for|recall)\b/i;
 
 /** The kind of slip, when no named belief explains it. */
 export function classifyError(a: WrongAnswerFacts): ErrorType {
   const chosen = (a.chosen ?? "").trim();
   if (a.timedOut || chosen === "") return "time";
+  if (a.confidence === "guess") return "guess";
   if (FLIP_RE.test(a.question)) return "misread";
   if (NUMBER_RE.test(chosen) && NUMBER_RE.test(a.correct.trim())) return "calculation";
+  if (METHOD_RE.test(a.question) || METHOD_RE.test(a.topic ?? "")) return "method";
+  if (MEMORY_RE.test(a.question)) return "memory";
+  if (
+    chosen.length > 0 &&
+    a.correct.trim().split(/\s+/).length >= 8 &&
+    chosen.split(/\s+/).length <= 5
+  ) {
+    return "incomplete";
+  }
+  if (!a.topic?.trim() && chosen.length < 4) return "uncertain";
   return "concept";
 }
 
@@ -240,6 +270,16 @@ const GENERIC_RETEACH: Record<ErrorType, string> = {
     "The method may be right but a step went wrong. Redo it one line at a time, writing each intermediate value, and check units and signs at every line.",
   time:
     "This one ran out of time or was left blank. Next time, mark it, move on, and come back: a first guess you can revisit beats an empty answer.",
+  memory:
+    "The underlying idea may be familiar, but the exact term, formula, or fact didn't come back cleanly. Test yourself on it once without looking, then re-check tomorrow.",
+  method:
+    "The slip looks like a step or procedure error rather than the definition itself. Write out the method order before substituting values.",
+  incomplete:
+    "Part of the answer was right, but key points were left out. Check how many marks the question carries and match each mark to one concrete point.",
+  guess:
+    "You flagged this as a guess, so it doesn't prove a fixed misconception yet. Review the core idea once and test it again with a fresh question.",
+  uncertain:
+    "There isn't enough evidence yet to pin down why this went wrong. Review the question and explanation once so we can test it properly next time.",
 };
 
 function genericContrast(type: ErrorType, a: WrongAnswerFacts): string {
@@ -249,6 +289,8 @@ function genericContrast(type: ErrorType, a: WrongAnswerFacts): string {
       return `Left unanswered — the answer was "${a.correct}".`;
     case "misread":
       return `"${chosen}" answers the question without its flip word; "${a.correct}" answers the question as written.`;
+    case "guess":
+      return `Guessed "${chosen || "an option"}"; the answer is "${a.correct}".`;
     default:
       return `You chose "${chosen || "nothing"}"; the answer is "${a.correct}". Find the first step where the two part ways.`;
   }
@@ -303,7 +345,44 @@ const ERROR_TYPE_LABEL: Record<string, string> = {
   misread: "Misread question",
   calculation: "Calculation slip",
   time: "Ran out of time",
+  memory: "Recall slip",
+  method: "Method slip",
+  incomplete: "Incomplete answer",
+  guess: "Low-confidence guess",
+  uncertain: "Needs review",
 };
+
+export type MistakeLifecycleStage =
+  | "reappeared"
+  | "resolved"
+  | "check_back_ready"
+  | "awaiting_revisit"
+  | "improving"
+  | "needs_explanation"
+  | "newly_identified";
+
+export const LIFECYCLE_STAGE_LABEL: Record<MistakeLifecycleStage, string> = {
+  reappeared: "Reappeared",
+  resolved: "Resolved",
+  check_back_ready: "Check-back ready",
+  awaiting_revisit: "Awaiting revisit",
+  improving: "Improving",
+  needs_explanation: "Needs explanation",
+  newly_identified: "Newly identified",
+};
+
+export function mistakeLifecycleStage(m: Misconception, now: Date): MistakeLifecycleStage {
+  if (m.status === "resolved") return "resolved";
+  if ((m.reappearedCount ?? 0) > 0 && !m.repairedAt) return "reappeared";
+  if (m.repairedAt && m.retestDueAt) {
+    return new Date(m.retestDueAt).getTime() <= now.getTime()
+      ? "check_back_ready"
+      : "awaiting_revisit";
+  }
+  if (m.status === "improving") return "improving";
+  if (m.timesObserved >= 2) return "needs_explanation";
+  return "newly_identified";
+}
 
 /** What a row is called. A provisional AI label seen once is a guess, so it
  *  isn't presented as a named pattern until it has been seen twice. */

@@ -45,6 +45,7 @@ interface MisconceptionRow {
   contrast_text?: string | null;
   repaired_at?: string | null;
   retest_due_at?: string | null;
+  reappeared_count?: number;
   excluded_question_keys?: string[] | null;
 }
 
@@ -79,6 +80,7 @@ const toMisconception = (r: MisconceptionRow): Misconception => ({
   contrastText: r.contrast_text ?? null,
   repairedAt: r.repaired_at ?? null,
   retestDueAt: r.retest_due_at ?? null,
+  reappearedCount: r.reappeared_count ?? 0,
   excludedQuestionKeys: r.excluded_question_keys ?? [],
 });
 
@@ -95,7 +97,7 @@ const toObservation = (r: ObservationRow): MisconceptionObservation => ({
 const BASE_COLUMNS =
   "id, subject, concept, concept_key, summary, status, severity, origin_tool, times_observed, times_corrected, first_seen_at, last_seen_at, resolved_at";
 const LOOP_COLUMNS =
-  ", provisional, error_type, catalogue_id, repair_text, contrast_text, repaired_at, retest_due_at, excluded_question_keys";
+  ", provisional, error_type, catalogue_id, repair_text, contrast_text, repaired_at, retest_due_at, reappeared_count, excluded_question_keys";
 
 /* The webapp deploys on merge; the loop migration is applied by hand, maybe
    later. Until it is, selecting or writing its columns fails with "column

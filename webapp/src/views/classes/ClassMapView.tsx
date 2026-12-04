@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router";
+import { ButtonLink } from "../../components/ButtonLink";
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
 import { SectionHeader } from "../../components/SectionHeader";
@@ -26,7 +27,11 @@ export function ClassMapView() {
   if (!on) {
     return (
       <div className={styles.page}>
-        <EmptyState icon="users" title="Classes aren’t open yet" message="This is still being checked before anyone uses it." />
+        <EmptyState icon="users" title="Classes aren’t open yet" message="This is still being checked before anyone uses it.">
+          <ButtonLink to="/" variant="secondary">
+            Back to Home
+          </ButtonLink>
+        </EmptyState>
       </div>
     );
   }

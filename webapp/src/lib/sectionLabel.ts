@@ -65,28 +65,44 @@ export function primaryDestinationForPath(
   return null;
 }
 
-/* The top bar's three destinations (DESIGN.md rule 0.2). Home is where you
-   land and add things; Subjects holds every subject and lesson, and for now
-   the planner pages that will fold into a subject; Progress is history and
-   forecast. A study session, the timer and settings belong to none of them,
-   so no item lights up there. */
-export type TopDestination = "home" | "subjects" | "progress";
+/* The top bar's five destinations: Home (today's work & quick capture),
+   Subjects (subjects, lessons, notes, library & notebooks), Practice
+   (adaptive sessions, flashcards, quizzes, exam traps & marking), Plan
+   (week plan, free time, tasks & exams), and Progress (history, mastery &
+   forecast). Timer, room and settings belong to none of them. */
+export type TopDestination = "home" | "subjects" | "practice" | "plan" | "progress";
 
 export function topDestinationForPath(pathname: string): TopDestination | null {
   if (pathname === "/" || pathname.startsWith("/capture")) return "home";
-  if (pathname === "/study") return "home";
-  /* The planner lives in Subjects (webapp/DESIGN.md 0.1): each subject shows
-     its exam and week, and the full plan, free time, tasks and exams pages
-     are reached from there. */
   if (
-    pathname.startsWith("/subjects") ||
-    pathname.startsWith("/lessons/") ||
-    isLibrarySection(pathname) ||
-    isNotebooksSection(pathname) ||
+    pathname.startsWith("/study") ||
+    pathname.startsWith("/exam-detective") ||
+    pathname.startsWith("/mark") ||
+    pathname.startsWith("/feynman") ||
+    pathname.startsWith("/review/") ||
+    pathname.startsWith("/quiz/") ||
+    pathname.startsWith("/tell-apart") ||
+    pathname.startsWith("/past-you") ||
+    pathname.startsWith("/check-back")
+  ) {
+    return "practice";
+  }
+  if (
     pathname.startsWith("/plan") ||
     pathname.startsWith("/my-week") ||
     pathname.startsWith("/tasks") ||
     pathname.startsWith("/exams")
+  ) {
+    return "plan";
+  }
+  if (
+    pathname.startsWith("/subjects") ||
+    pathname.startsWith("/lessons/") ||
+    pathname.startsWith("/folders/") ||
+    pathname.startsWith("/notes/") ||
+    pathname.startsWith("/library") ||
+    pathname.startsWith("/decks/") ||
+    isNotebooksSection(pathname)
   ) {
     return "subjects";
   }

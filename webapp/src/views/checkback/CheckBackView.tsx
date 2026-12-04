@@ -203,6 +203,9 @@ function CheckBack({
       <p className={styles.context}>
         {when} you thought <strong>{belief}</strong>. This is a new question,
         not the same one.
+        {(m.reappearedCount ?? 0) > 0
+          ? " This came back after an earlier fix — one fresh check locks it in again."
+          : ""}
       </p>
 
       {load.state === "loading" ? (

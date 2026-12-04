@@ -118,6 +118,10 @@ body.dark-theme {
   --hairline-strong: rgba(233, 237, 243, 0.16);
   --text-secondary: #cfd5de;
   --track: #232a35;
+  /* landing.css's dark margin line. The light #e8a7a7 is a pen mark on white;
+     at night it has to lose most of its lightness or it glows like a status
+     colour, so it is the same hue walked into the ink-blue page. */
+  --margin-rule: #6d3a3a;
   --highlight: rgba(247, 205, 90, 0.34);
   /* Stickers: a black offset disappears on this page, so the edge is the
      strong line and the shadow is the accent pushed into the page. It

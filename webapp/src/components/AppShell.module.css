@@ -49,11 +49,29 @@
   z-index: 1;
 }
 
+/* The page is the exercise book (DESIGN.md 0.8, as on landing.html): feint
+   ruled lines across the sheet and the red margin line just left of the text.
+   Drawn on this frame rather than on body because every view in the shell —
+   Dashboard, Library, Plan, Focus, Progress, Settings — renders inside it, so
+   one rule lands the treatment app-wide instead of once per feature.
+   Everything that should cover the paper (TopBar's bar, Cards, list rows,
+   sheets, the capture box) paints its own opaque surface, so the ruling reads
+   as the page being written on rather than as a texture layer over the UI.
+   The drawing itself is styles/paper.module.css, shared with the focus-mode
+   screens; this rule only says how wide the writing column is here. */
 .contentFrame {
+  composes: page from "../styles/paper.module.css";
   width: min(100%, var(--content-max));
   margin: 0 auto;
   padding: clamp(20px, 3vw, 32px) clamp(20px, 4vw, 48px);
   padding-bottom: calc(var(--s-8) + var(--focus-hud-clearance, 0px));
+  /* The widest reading column the shell's views use (Library and Progress are
+     960px; most are 860, Home 760). Placing the line from the widest one
+     keeps it left of the text on every page without a per-view map; a
+     narrower page simply has the wider left margin. The alternative — a
+     token matching each view — put the line through Library's first word. */
+  --page-column: 960px;
+  --paper-gutter: clamp(20px, 4vw, 48px);
 }
 
 .sidebarBackdrop {
@@ -78,5 +96,6 @@
       var(--s-6) + var(--focus-hud-clearance, 0px) +
         var(--mobile-tabbar-clearance, 0px)
     );
+    --paper-gutter: var(--s-4);
   }
 }

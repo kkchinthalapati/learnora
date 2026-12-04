@@ -14,11 +14,13 @@ const cards = vi.fn();
 const dueCount = vi.fn();
 const continuity = vi.fn();
 const auth = vi.fn();
+const tasks = vi.fn();
 
 vi.mock("../../hooks/useMisconceptions", () => ({ useMisconceptions: () => ledger() }));
 vi.mock("../../hooks/useExams", () => ({ useExams: () => exams() }));
 vi.mock("../../hooks/useFolders", () => ({ useFolders: () => folders() }));
 vi.mock("../../hooks/useMaterials", () => ({ useMaterials: () => materials() }));
+vi.mock("../../hooks/useTasks", () => ({ useTasks: () => tasks() }));
 vi.mock("../../hooks/useFlashcards", () => ({
   useFlashcards: () => cards(),
   useFlashcardsDueCount: () => dueCount(),
@@ -98,6 +100,7 @@ describe("HomeView", () => {
     localStorage.clear();
     ledger.mockReturnValue({ ranked: [], all: [], isPending: false });
     exams.mockReturnValue({ data: [], isPending: false });
+    tasks.mockReturnValue({ data: [], isPending: false });
     folders.mockReturnValue({ data: [], isPending: false });
     materials.mockReturnValue({ data: [], isPending: false, isError: false, refetch: vi.fn() });
     cards.mockReturnValue({ data: [], isPending: false });
@@ -240,5 +243,20 @@ describe("HomeView", () => {
     renderHome();
     expect(screen.getByText("Your lessons didn't load")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("shows upcoming incomplete tasks and hides completed ones", () => {
+    tasks.mockReturnValue({
+      data: [
+        { id: 1, text: "Revise Chapter 3", is_done: false, due_date: "2099-05-10" },
+        { id: 2, text: "Already finished", is_done: true, due_date: "2099-05-01" },
+      ],
+      isPending: false,
+    });
+    renderHome();
+    const region = screen.getByRole("region", { name: "Upcoming tasks" });
+    expect(within(region).getByText("Revise Chapter 3")).toBeInTheDocument();
+    expect(within(region).queryByText("Already finished")).not.toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "All tasks" })).toHaveAttribute("href", "/tasks");
   });
 });

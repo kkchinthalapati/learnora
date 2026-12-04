@@ -59,13 +59,25 @@ export interface Misconception {
   /** AI-labelled and not in the catalogue: unverified. */
   provisional?: boolean;
   /** Set when no named belief fits: what kind of slip it was. */
-  errorType?: "concept" | "misread" | "calculation" | "time" | null;
+  errorType?:
+    | "concept"
+    | "misread"
+    | "calculation"
+    | "time"
+    | "memory"
+    | "method"
+    | "incomplete"
+    | "guess"
+    | "uncertain"
+    | null;
   catalogueId?: string | null;
   /** The re-teach and contrast example shown as the repair. */
   repairText?: string | null;
   contrastText?: string | null;
   repairedAt?: string | null;
   retestDueAt?: string | null;
+  /** Number of times this misconception returned after being resolved. */
+  reappearedCount?: number;
   /** Questions that can't count as a "new" retest: the ones failed, and the
    *  repair's own check. */
   excludedQuestionKeys?: string[];

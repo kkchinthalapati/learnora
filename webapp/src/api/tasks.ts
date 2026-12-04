@@ -17,7 +17,11 @@ export const tasksApi = {
     return data ?? [];
   },
 
-  async add(text: string, dueDate: string | null = null): Promise<void> {
+  async add(
+    text: string,
+    dueDate: string | null = null,
+    misconceptionId: string | null = null,
+  ): Promise<void> {
     const userId = await requireUserId();
     /* The inputs cap at TASK_MAX; this also covers tasks the AI creates. */
     const capped = text.slice(0, TASK_MAX);
@@ -29,6 +33,7 @@ export const tasksApi = {
           is_done: false,
           user_id: userId,
           due_date: dueDate || null,
+          ...(misconceptionId ? { misconception_id: misconceptionId } : {}),
         },
       ]);
     if (error) throw new Error(error.message);
