@@ -101,7 +101,9 @@ export function buildLearningFeed(input: {
       .map((t) => t.misconception_id as string),
   );
 
-  const dueCheckBacks = retestsDue(misconceptions, now);
+  const dueCheckBacks = retestsDue(misconceptions, now).sort(
+    (a, b) => (b.reappearedCount ?? 0) - (a.reappearedCount ?? 0),
+  );
   const byKey = new Map(understanding.map((u) => [u.key, u]));
 
   // 1. Due for revision: due check-backs + fading topics + resolved misconceptions >14d old
@@ -213,6 +215,7 @@ export function buildLearningFeed(input: {
       href: newSessionHref(needsExplain ? "explain" : "practice", {
         topic: u.label,
         misconception: activeM?.id,
+        difficulty: needsExplain ? undefined : diff.recommended,
         minutes: availableMinutes && availableMinutes < 15 ? availableMinutes : 12,
       }),
       evidence: u.evidence,
@@ -238,6 +241,7 @@ export function buildLearningFeed(input: {
         why: diff.reason,
         href: newSessionHref("practice", {
           topic: u.label,
+          difficulty: diff.recommended,
           preset: diff.preset,
           minutes: 15,
         }),
@@ -255,7 +259,11 @@ export function buildLearningFeed(input: {
       label: u.label,
       subject: u.subject,
       why: `Your accuracy on ${u.label} is trending up across recent attempts.`,
-      href: newSessionHref("practice", { topic: u.label, minutes: 10 }),
+      href: newSessionHref("practice", {
+        topic: u.label,
+        difficulty: "standard",
+        minutes: 10,
+      }),
       evidence: u.evidence,
       estimatedMinutes: 10,
       difficulty: "standard" as PracticeDifficulty,

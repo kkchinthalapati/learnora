@@ -873,10 +873,18 @@ describe("QuizRunner results routing", () => {
       /* The card is the repair: it starts the retest clock, and both the
          failed question and the check are tied to it so neither can later
          count as the "new" retest question. */
-      await waitFor(() => expect(observations.some((o) => o.kind === "repair")).toBe(true), { timeout: 8000 });
-      const repairObs = observations.find((o) => o.kind === "repair")!;
-      const evidence = observations.find((o) => o.kind === "evidence")!;
-      const check = observations.find((o) => o.kind === "correction")!;
+      const isCardRepair = (o: Record<string, unknown>) =>
+        o.kind === "repair" &&
+        o.misconception_id === "m-1" &&
+        String(o.idempotency_key ?? "").startsWith("repair:");
+      const isCardCorrection = (o: Record<string, unknown>) =>
+        o.kind === "correction" && o.misconception_id === "m-1";
+      const isCardEvidence = (o: Record<string, unknown>) =>
+        o.kind === "evidence" && o.misconception_id === "m-1";
+      await waitFor(() => expect(observations.some(isCardRepair) && observations.some(isCardCorrection)).toBe(true), { timeout: 8000 });
+      const repairObs = observations.find(isCardRepair)!;
+      const evidence = observations.find(isCardEvidence)!;
+      const check = observations.find(isCardCorrection)!;
       expect(repairObs.question_key).toBe(check.question_key);
       expect(evidence.question_key).toMatch(/^q/);
       expect(evidence.question_key).not.toBe(check.question_key);

@@ -150,10 +150,10 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
     const label = [session.subject, session.objective].filter(Boolean).join(" ");
     task.run(
       async () =>
-        /* The bank first, when the objective clearly names a banked spec
-           topic: instant, free, and every key checked by a person. The AI
-           writes problems only for what the bank can't cover. */
-        (await bankFirst(label, PRACTICE_PROBLEMS)) ??
+        /* The bank first on initial load, when the objective clearly names a
+           banked spec topic: instant, free, and every key checked by a person.
+           When the student explicitly overrides difficulty, generate at that level. */
+        (overrideDiff === undefined ? await bankFirst(label, PRACTICE_PROBLEMS) : null) ??
         /* When the AI can't write problems (an outage, or today's allowance
            is used up), practice still runs: the question bank has exam-style
            questions on the spec topic this objective maps to. */

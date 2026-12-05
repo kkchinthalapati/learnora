@@ -376,15 +376,21 @@ export function buildLearnerUnderstanding(input: {
       ? Math.max(0, Math.floor((now.getTime() - new Date(k.lastAt).getTime()) / DAY_MS))
       : null;
 
-    // Modulate BKT belief with active/reappeared misconception penalty so a
-    // topic with an unresolved misconception is not overstated as mastered.
+    // Modulate BKT belief with lifecycle-aware misconception penalty so an
+    // active/reappeared misconception isn't overstated as mastered, while an
+    // improving (already repaired) misconception carries a smaller penalty.
     const baseMastery = k ? k.p : 0.25;
-    const penalty =
-      reappearedCount > 0
-        ? 0.25
-        : activeMisconceptions.length > 0
-          ? 0.15
-          : 0;
+    let penalty = 0;
+    for (const m of activeMisconceptions) {
+      if ((m.reappearedCount ?? 0) > 0) penalty += 0.25;
+      else if (mistakeLifecycleStage(m, now) === "improving") penalty += 0.05;
+      else if (m.timesObserved >= 2) penalty += 0.18;
+      else penalty += 0.1;
+    }
+    if (activeMisconceptions.length === 0 && reappearedCount > 0) {
+      penalty = 0.25;
+    }
+    penalty = Math.min(0.35, penalty);
     const mastery = clamp01(baseMastery - penalty);
     const confidence = estimateConfidence(k, topicMisconceptions);
     const fading = Boolean(k?.fading);

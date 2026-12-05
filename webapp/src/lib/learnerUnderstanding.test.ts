@@ -172,4 +172,35 @@ describe("buildLearnerUnderstanding", () => {
     expect(res[0].state).toBe("at_risk_of_forgetting");
     expect(res[0].daysSincePractice).toBeGreaterThanOrEqual(20);
   });
+
+  it("applies smaller mastery penalty to an improving misconception than an un-repaired repeated one", () => {
+    const baseAttempts = [
+      attempt(
+        "a1",
+        [
+          { topic: "Equivalent fractions", correct: true, ref: "f1" },
+          { topic: "Equivalent fractions", correct: true, ref: "f2" },
+        ],
+        "2026-12-03T10:00:00Z",
+      ),
+    ];
+    const improvingRes = buildLearnerUnderstanding({
+      quizAttempts: baseAttempts,
+      misconceptions: [
+        misc({
+          timesObserved: 1,
+          timesCorrected: 1,
+          repairedAt: "2026-12-04T10:00:00Z",
+          retestDueAt: "2026-12-06T10:00:00Z",
+        }),
+      ],
+      now: NOW,
+    });
+    const repeatedRes = buildLearnerUnderstanding({
+      quizAttempts: baseAttempts,
+      misconceptions: [misc({ timesObserved: 2, timesCorrected: 0 })],
+      now: NOW,
+    });
+    expect(improvingRes[0].mastery).toBeGreaterThan(repeatedRes[0].mastery);
+  });
 });

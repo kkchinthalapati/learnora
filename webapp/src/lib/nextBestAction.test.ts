@@ -119,5 +119,44 @@ describe("buildLearningFeed", () => {
     });
     expect(challengeFeed.nextBestAction?.kind).toBe("harder_challenge");
     expect(challengeFeed.nextBestAction?.difficulty).toBe("exam_style");
+    expect(challengeFeed.nextBestAction?.href).toContain("difficulty=exam_style");
+  });
+
+  it("prioritises reappeared check-backs over ordinary check-backs and caps lists without overwhelming", () => {
+    const overdue = [1, 2, 3, 4, 5].map((n) =>
+      misc({
+        id: `m-${n}`,
+        concept: `Topic ${n}`,
+        conceptKey: `topic ${n}`,
+        repairedAt: "2026-12-01T10:00:00Z",
+        retestDueAt: "2026-12-03T10:00:00Z",
+        reappearedCount: n === 4 ? 1 : 0,
+      }),
+    );
+    const feed = buildLearningFeed({
+      understanding: [],
+      misconceptions: overdue,
+      now: NOW,
+    });
+    expect(feed.nextBestAction?.misconceptionId).toBe("m-4");
+    expect(feed.dueForRevision.length).toBeLessThanOrEqual(4);
+  });
+
+  it("handles improving, contradictory, and long-session break scenarios sensibly", () => {
+    const improving = buildLearningFeed({
+      understanding: [topic({ state: "improving", trend: "improving", label: "Quadratics" })],
+      misconceptions: [],
+      now: NOW,
+    });
+    expect(improving.nextBestAction?.kind).toBe("practise_concept");
+    expect(improving.nextBestAction?.href).toContain("mode=practice");
+
+    const breakFeed = buildLearningFeed({
+      understanding: [topic({ state: "demonstrated", readyForChallenge: true })],
+      misconceptions: [],
+      recentSessionMinutes: 95,
+      now: NOW,
+    });
+    expect(breakFeed.nextBestAction?.kind).toBe("switch_subject_or_break");
   });
 });
