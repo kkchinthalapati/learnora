@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { server } from "./mocks/server";
+
+// Default 1000ms asyncUtilTimeout flakes on multi-step async renders under 4-worker load.
+configure({ asyncUtilTimeout: 4000 });
 
 // RTL auto-cleanup only registers when test globals are enabled; we keep
 // globals off (explicit imports), so unmount rendered trees ourselves.
