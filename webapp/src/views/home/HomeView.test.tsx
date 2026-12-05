@@ -28,6 +28,13 @@ vi.mock("../../hooks/useFlashcards", () => ({
 vi.mock("../../hooks/useContinuity", () => ({ useContinuity: () => continuity() }));
 /* Card sets tie cards to their lesson (lib/lessons deckLessonMap). */
 vi.mock("../../hooks/useDecks", () => ({ useAllDecks: () => ({ data: [], isPending: false }) }));
+vi.mock("../../hooks/useQuizzes", () => ({
+  useQuizAttempts: () => ({ data: [], isPending: false }),
+  useQuizzes: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useLearningEvents", () => ({
+  useLearningEvents: () => ({ data: [], isPending: false }),
+}));
 vi.mock("../../context/auth", () => ({ useOptionalAuth: () => auth() }));
 vi.mock("../../context/timer", () => ({
   useTimer: () => ({ completedFocus: null, dismissCompletedFocus: () => {} }),

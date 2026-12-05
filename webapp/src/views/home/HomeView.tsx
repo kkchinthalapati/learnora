@@ -18,6 +18,7 @@ import { useAllDecks } from "../../hooks/useDecks";
 import { useFolders } from "../../hooks/useFolders";
 import { useMaterials } from "../../hooks/useMaterials";
 import { useMisconceptions } from "../../hooks/useMisconceptions";
+import { useLearnerFeed } from "../../hooks/useLearnerFeed";
 import { useTasks } from "../../hooks/useTasks";
 import { isLoopSupported } from "../../api/misconceptions";
 import {
@@ -64,6 +65,7 @@ export function HomeView() {
   const due = useFlashcardsDueCount();
   const dueCount = due.data ?? 0;
   const { ranked: misconceptions, all: ledger, isPending: ledgerPending } = useMisconceptions();
+  const { feed, isPending: feedPending } = useLearnerFeed(now);
   const exams = useExams();
   const tasks = useTasks();
 
@@ -262,6 +264,77 @@ export function HomeView() {
           </>
         ) : null}
       </section>
+
+      {!feedPending && feed.hasEnoughData && feed.nextBestAction ? (
+        <section className={styles.section} aria-labelledby="home-next-best">
+          <SectionHeader id="home-next-best" title="Your next best step" />
+          <div className={styles.today}>
+            <p className={styles.todayMessage}>
+              <strong>{feed.nextBestAction.title}</strong>
+            </p>
+            <p className={styles.sub}>
+              Why this recommendation: {feed.nextBestAction.why}
+            </p>
+            <div className={styles.todayActions}>
+              <ButtonLink variant="primary" to={feed.nextBestAction.href}>
+                Start ({feed.nextBestAction.estimatedMinutes} min)
+              </ButtonLink>
+            </div>
+          </div>
+          {feed.needsAttention.length > 0 ? (
+            <ListRows label="Needs attention">
+              {feed.needsAttention.map((item) => (
+                <ListRow
+                  key={`att-${item.key}`}
+                  icon="alert-circle"
+                  title={item.label}
+                  meta={item.why}
+                  to={item.href}
+                />
+              ))}
+            </ListRows>
+          ) : null}
+          {feed.dueForRevision.length > 0 ? (
+            <ListRows label="Due for revision">
+              {feed.dueForRevision.map((item) => (
+                <ListRow
+                  key={`rev-${item.key}`}
+                  icon="clock"
+                  title={item.label}
+                  meta={item.why}
+                  to={item.href}
+                />
+              ))}
+            </ListRows>
+          ) : null}
+          {feed.readyForChallenge.length > 0 ? (
+            <ListRows label="Ready for a challenge">
+              {feed.readyForChallenge.map((item) => (
+                <ListRow
+                  key={`chal-${item.key}`}
+                  icon="target"
+                  title={item.label}
+                  meta={item.why}
+                  to={item.href}
+                />
+              ))}
+            </ListRows>
+          ) : null}
+          {feed.recentImprovement.length > 0 ? (
+            <ListRows label="Recent improvement">
+              {feed.recentImprovement.map((item) => (
+                <ListRow
+                  key={`imp-${item.key}`}
+                  icon="activity"
+                  title={item.label}
+                  meta={item.why}
+                  to={item.href}
+                />
+              ))}
+            </ListRows>
+          ) : null}
+        </section>
+      ) : null}
 
       {upcomingTasks.length > 0 ? (
         <section className={styles.section} aria-labelledby="home-tasks">

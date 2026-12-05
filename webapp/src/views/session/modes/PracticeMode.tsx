@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { renderMathText } from "../../../lib/markdownToReact";
 import { learningEventsApi } from "../../../api/learningEvents";
 import { normaliseTopicKey } from "../../../lib/topicKey";
@@ -25,6 +26,14 @@ import { questionRef } from "../../../lib/questionVetting";
 import { storedAnswer } from "../../../lib/attempts";
 import { numericFeedback } from "../../../lib/numericAnswer";
 import { NumericAnswerInput } from "../../../components/learning/NumericAnswerInput";
+import {
+  DIFFICULTY_LABELS,
+  PRACTICE_DIFFICULTIES,
+  isPracticeDifficulty,
+  resolveDifficulty,
+  toQuizDifficulty,
+  type PracticeDifficulty,
+} from "../../../lib/adaptiveDifficulty";
 import styles from "../session.module.css";
 
 export const PRACTICE_PROBLEMS = 6;
@@ -58,6 +67,8 @@ export interface PracticeData {
   struck: Record<number, number[]>;
   /** Exam-traps deadline (epoch ms). */
   endsAt?: number;
+  /** Active practice difficulty (adaptive or student-overridden). */
+  difficulty?: PracticeDifficulty;
 }
 
 /* Practice: interleaved problems, answered, rated for confidence, then
@@ -90,8 +101,31 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
   const [aside, setAside] = useState<{ q: string; a?: string } | null>(null);
 
   const traps = session.preset === "traps";
+  const [searchParams] = useSearchParams();
+  const paramDiff = searchParams.get("difficulty");
+  const initialDiff: PracticeDifficulty =
+    data.difficulty ??
+    (isPracticeDifficulty(paramDiff)
+      ? paramDiff
+      : traps
+        ? "exam_style"
+        : ranked.some((m) => m.concept.toLowerCase() === session.objective.toLowerCase() && (m.reappearedCount ?? 0) > 0)
+          ? "foundation"
+          : "standard");
+  const [selectedDifficulty, setSelectedDifficulty] = useState<PracticeDifficulty>(initialDiff);
+  const resolvedDiff = useMemo(
+    () =>
+      resolveDifficulty(selectedDifficulty, {
+        recommended: initialDiff,
+        ...toQuizDifficulty(initialDiff),
+        reason: "",
+      }),
+    [selectedDifficulty, initialDiff],
+  );
 
-  const generate = () => {
+  const generate = (overrideDiff?: PracticeDifficulty) => {
+    const activeDiff = overrideDiff ?? selectedDifficulty;
+    const quizDiff = toQuizDifficulty(activeDiff).quizDifficulty;
     /* Interleave only mistakes from this subject. The ledger spans every
        subject, so without the filter an Arithmetic Progressions session was
        asked to mix in photosynthesis. A typed-in session has no subject, so
@@ -133,7 +167,7 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
           }${traps ? "\nWrite exam-style questions whose wrong options are the traps examiners set." : ""}`,
           topic: fenceUntrusted(session.objective),
           settings,
-          options: { questionCount: PRACTICE_PROBLEMS },
+          options: { questionCount: PRACTICE_PROBLEMS, difficulty: quizDiff },
         })
           .then((questions) => {
             mixed = mixedWith;
@@ -162,7 +196,8 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
               mixedWith: mixed,
               answers: {},
               struck: {},
-              endsAt: traps ? Date.now() + (s.minutes ?? TRAPS_MINUTES) * 60_000 : undefined,
+              difficulty: activeDiff,
+              endsAt: traps || activeDiff === "exam_style" ? Date.now() + (s.minutes ?? TRAPS_MINUTES) * 60_000 : undefined,
             },
           },
         }));
@@ -319,6 +354,22 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
                   {data.mixedWith.length ? ` · mixed with ${data.mixedWith.join(", ")}` : ""}
                 </span>
                 <span className={text.meta}>
+                  <select
+                    aria-label="Practice difficulty"
+                    value={resolvedDiff.active}
+                    onChange={(e) => {
+                      const next = e.target.value as PracticeDifficulty;
+                      setSelectedDifficulty(next);
+                      generate(next);
+                    }}
+                  >
+                    {PRACTICE_DIFFICULTIES.map((d) => (
+                      <option key={d} value={d}>
+                        {DIFFICULTY_LABELS[d]}
+                      </option>
+                    ))}
+                  </select>{" "}
+                  ·{" "}
                   {secondsLeft !== null
                     ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")} left`
                     : "No timer"}
