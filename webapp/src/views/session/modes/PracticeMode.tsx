@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { renderMathText } from "../../../lib/markdownToReact";
 import { learningEventsApi } from "../../../api/learningEvents";
-import { normaliseTopicKey } from "../../../lib/topicKey";
+import { canonicalTopicKey, normaliseTopicKey } from "../../../lib/topicKey";
 import { Button } from "../../../components/Button";
 import { ConfidencePicker } from "../../../components/learning/ConfidencePicker";
 import type { Confidence } from "../../../components/learning/options";
@@ -103,13 +103,20 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
   const traps = session.preset === "traps";
   const [searchParams] = useSearchParams();
   const paramDiff = searchParams.get("difficulty");
+  const objectiveCanonical = canonicalTopicKey(session.objective);
   const initialDiff: PracticeDifficulty =
     data.difficulty ??
+    session.difficulty ??
     (isPracticeDifficulty(paramDiff)
       ? paramDiff
       : traps
         ? "exam_style"
-        : ranked.some((m) => m.concept.toLowerCase() === session.objective.toLowerCase() && (m.reappearedCount ?? 0) > 0)
+        : ranked.some(
+              (m) =>
+                (m.reappearedCount ?? 0) > 0 &&
+                (canonicalTopicKey(m.concept) === objectiveCanonical ||
+                  normaliseTopicKey(m.concept) === normaliseTopicKey(session.objective)),
+            )
           ? "foundation"
           : "standard");
   const [selectedDifficulty, setSelectedDifficulty] = useState<PracticeDifficulty>(initialDiff);
@@ -126,6 +133,9 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
   const generate = (overrideDiff?: PracticeDifficulty) => {
     const activeDiff = overrideDiff ?? selectedDifficulty;
     const quizDiff = toQuizDifficulty(activeDiff).quizDifficulty;
+    if (session.difficulty !== activeDiff) {
+      ctl.update((s) => ({ ...s, difficulty: activeDiff }));
+    }
     /* Interleave only mistakes from this subject. The ledger spans every
        subject, so without the filter an Arithmetic Progressions session was
        asked to mix in photosynthesis. A typed-in session has no subject, so
@@ -150,12 +160,16 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
     const label = [session.subject, session.objective].filter(Boolean).join(" ");
     task.run(
       async () =>
-        /* The bank first on initial load, when the objective clearly names a
-           banked spec topic: instant, free, and every key checked by a person.
-           When the student explicitly overrides difficulty, generate at that level. */
-        (overrideDiff === undefined ? await bankFirst(label, PRACTICE_PROBLEMS) : null) ??
+        /* The bank first only at standard difficulty, when the objective
+           clearly names a banked spec topic: bank rows are not calibrated
+           for foundation/challenging/exam_style, so calibrated difficulty
+           always generates at that level (and foundation outages exclude
+           Higher/HL bank rows). */
+        (overrideDiff === undefined && activeDiff === "standard"
+          ? await bankFirst(label, PRACTICE_PROBLEMS)
+          : null) ??
         /* When the AI can't write problems (an outage, or today's allowance
-           is used up), practice still runs: the question bank has exam-style
+           is used up), practice still runs: the question bank has
            questions on the spec topic this objective maps to. */
         generateQuizQuestions({
           sourceText: `Topic: ${fenceUntrusted(session.objective)}${
@@ -164,7 +178,7 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
                   .map((t) => fenceUntrusted(t))
                   .join("; ")}.`
               : ""
-          }${traps ? "\nWrite exam-style questions whose wrong options are the traps examiners set." : ""}`,
+          }${traps || activeDiff === "exam_style" ? "\nWrite exam-style questions whose wrong options are the traps examiners set." : ""}`,
           topic: fenceUntrusted(session.objective),
           settings,
           options: { questionCount: PRACTICE_PROBLEMS, difficulty: quizDiff },
@@ -174,9 +188,10 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
             return questions;
           })
           .catch(async (err) => {
-          const fromBank = await bankPracticeFor(
-            [session.subject, session.objective].filter(Boolean).join(" "),
-            PRACTICE_PROBLEMS,
+          const bankLabel = [session.subject, session.objective].filter(Boolean).join(" ");
+          const fromBank = await (activeDiff === "foundation"
+            ? bankPracticeFor(bankLabel, PRACTICE_PROBLEMS, { excludeHigherTiers: true })
+            : bankPracticeFor(bankLabel, PRACTICE_PROBLEMS)
           ).catch(() => null);
           if (fromBank && fromBank.length >= MIN_BANK_PROBLEMS) return fromBank;
           throw err;
@@ -184,6 +199,7 @@ export function PracticeMode({ session, ctl, onFlag, onSwitchMode }: ModeProps) 
       (questions) => {
         ctl.update((s) => ({
           ...s,
+          difficulty: activeDiff,
           plan: questions.map((q, i) => ({
             id: `p${i + 1}`,
             label: q.topic ? `Problem ${i + 1} · ${q.topic}` : `Problem ${i + 1}`,

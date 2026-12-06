@@ -12,6 +12,7 @@ import {
   type StudySessionRecord,
 } from "../lib/studySessions";
 import { isSessionMode, type SessionMode } from "../lib/sessionModes";
+import { isPracticeDifficulty } from "../lib/adaptiveDifficulty";
 
 /** Where a Session starts from: `/study/new?mode=…&topic=…` or an id. */
 export interface SessionRouteInput {
@@ -52,6 +53,8 @@ export function sessionFromParams(
       ? { text: bridge.misconceptions[0] }
       : null;
   const minutes = Number(params.get("minutes")) || undefined;
+  const rawDiff = params.get("difficulty");
+  const difficulty = isPracticeDifficulty(rawDiff) ? rawDiff : undefined;
 
   return createStudySession({
     objective: objective || "Mixed recall",
@@ -61,6 +64,7 @@ export function sessionFromParams(
     voice: params.get("voice") === "1" || undefined,
     preset: params.get("preset") === "traps" ? "traps" : undefined,
     minutes,
+    difficulty,
     runId: params.get("run") || undefined,
   });
 }

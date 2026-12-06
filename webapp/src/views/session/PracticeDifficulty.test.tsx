@@ -75,4 +75,62 @@ describe("PracticeMode adaptive difficulty override", () => {
     expect(select.value).toBe("challenging");
     expect(requests[1]).toMatch(/Hard/i);
   });
+
+  it("skips uncalibrated bankFirst for banked topics when difficulty=foundation and preserves difficulty across redirect & reload", async () => {
+    const requests: string[] = [];
+    let bankQueried = false;
+
+    server.use(
+      http.get(`${SUPABASE_URL}/rest/v1/question_bank`, () => {
+        bankQueried = true;
+        return HttpResponse.json([
+          {
+            id: "qb-hi",
+            spec_key: "aqa-bio-8461",
+            topic_ref: "4.1.3.2",
+            tier: "Higher",
+            question: "Uncalibrated higher-tier question?",
+            choices: ["A", "B", "C"],
+            correct_index: 0,
+          },
+        ]);
+      }),
+      http.post(ai, async ({ request }) => {
+        const body = (await request.json()) as { history?: Array<{ content: string }> };
+        requests.push(body.history?.[0]?.content ?? "");
+        return HttpResponse.json({ text: mockQuestions("FoundationBio") });
+      }),
+    );
+
+    const first = renderWithAuth(
+      <MemoryRouter initialEntries={["/study/new?mode=practice&topic=Osmosis&difficulty=foundation"]}>
+        <Routes>
+          <Route path="/study/:sessionId" element={<SessionView />} />
+        </Routes>
+      </MemoryRouter>,
+      { session: fakeSession() },
+    );
+
+    expect(await screen.findByText("FoundationBio Q1")).toBeInTheDocument();
+    expect(bankQueried).toBe(false);
+    expect(requests[0]).toMatch(/Easy/i);
+
+    const savedId = JSON.parse(localStorage.getItem("learnora_study_sessions") || "[]")[0]?.id as string;
+    expect(savedId).toBeTruthy();
+    first.unmount();
+
+    // Simulate browser reload at the redirected /study/<id>?mode=practice URL (without ?difficulty=).
+    renderWithAuth(
+      <MemoryRouter initialEntries={[`/study/${savedId}?mode=practice`]}>
+        <Routes>
+          <Route path="/study/:sessionId" element={<SessionView />} />
+        </Routes>
+      </MemoryRouter>,
+      { session: fakeSession() },
+    );
+
+    expect(await screen.findByText("FoundationBio Q1")).toBeInTheDocument();
+    expect((screen.getByLabelText("Practice difficulty") as HTMLSelectElement).value).toBe("foundation");
+    expect(requests).toHaveLength(1);
+  });
 });

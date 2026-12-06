@@ -235,7 +235,7 @@ export function buildLearningFeed(input: {
       href: newSessionHref(needsExplain ? "explain" : "practice", {
         topic: u.label,
         misconception: activeM?.id,
-        difficulty: needsExplain ? undefined : diff.recommended,
+        difficulty: diff.recommended,
         minutes: availableMinutes && availableMinutes < 15 ? availableMinutes : 12,
       }),
       evidence: u.evidence,

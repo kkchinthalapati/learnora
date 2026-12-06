@@ -11,6 +11,7 @@
  * device can be resumed on another. */
 
 import { recordStudySession } from "./continuity";
+import type { PracticeDifficulty } from "./adaptiveDifficulty";
 import type { SessionMode } from "./sessionModes";
 import { collection } from "./storage";
 import { scheduleSessionPush } from "../api/studySessionSync";
@@ -42,6 +43,8 @@ export interface StudySessionRecord {
   preset?: "traps";
   /** A time box the student chose ("Only have 10 minutes"). */
   minutes?: number;
+  /** Adaptive or student-selected difficulty level (persisted across redirects/reloads). */
+  difficulty?: PracticeDifficulty;
   /** The adaptive session this is one activity of (lib/adaptiveSession). */
   runId?: string;
   createdAt: string;
@@ -77,6 +80,7 @@ export function createStudySession(init: {
   voice?: boolean;
   preset?: "traps";
   minutes?: number;
+  difficulty?: PracticeDifficulty;
   runId?: string;
   id?: string;
 }): StudySessionRecord {
@@ -94,6 +98,7 @@ export function createStudySession(init: {
     voice: init.voice,
     preset: init.preset,
     minutes: init.minutes,
+    difficulty: init.difficulty,
     runId: init.runId,
     createdAt: now,
     updatedAt: now,

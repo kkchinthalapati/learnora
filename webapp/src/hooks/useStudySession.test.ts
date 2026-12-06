@@ -33,6 +33,8 @@ describe("sessionFromParams", () => {
     )!;
     expect(s).toMatchObject({ mode: "practice", objective: "Osmosis", preset: "traps", minutes: 10, status: "active" });
     expect(sessionFromParams(new URLSearchParams("mode=socratic&topic=x&voice=1"), [])!.voice).toBe(true);
+    expect(sessionFromParams(new URLSearchParams("mode=practice&topic=Osmosis&difficulty=foundation"), [])!.difficulty).toBe("foundation");
+    expect(sessionFromParams(new URLSearchParams("mode=practice&topic=Osmosis&difficulty=bogus"), [])!.difficulty).toBeUndefined();
   });
 
   it("falls back to Explain for an unknown mode", () => {
