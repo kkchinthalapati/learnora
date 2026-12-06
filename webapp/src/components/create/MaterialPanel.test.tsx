@@ -14,6 +14,7 @@ import {
   type OpenCreateModalOptions,
 } from "../../context/createModal";
 import { MATERIAL_DRAFT_KEY } from "../../lib/draftKeys";
+import { clearMaterialProcessing } from "../../lib/materialProcessing";
 import * as pdfText from "../../lib/pdfText";
 
 function Harness({ initial }: { initial?: OpenCreateModalOptions }) {
@@ -62,6 +63,10 @@ function serveDb() {
 describe("MaterialPanel streamlined creation", () => {
   beforeEach(() => {
     localStorage.clear();
+    // Preserve setup.ts's openUi flag override so generateNotes does not
+    // dynamically import openui/blocks mid-test under worker contention.
+    localStorage.setItem("learnora:flag:openUi", "false");
+    clearMaterialProcessing("mat-1");
     mockAuthSession("user-1");
     server.use(
       http.get(`${SUPABASE_URL}/rest/v1/folders`, () =>
@@ -75,6 +80,7 @@ describe("MaterialPanel streamlined creation", () => {
 
   afterEach(() => {
     localStorage.clear();
+    clearMaterialProcessing("mat-1");
     vi.restoreAllMocks();
   });
 
@@ -110,7 +116,9 @@ describe("MaterialPanel streamlined creation", () => {
     value = LONG_TEXT,
   ) {
     await user.click(screen.getByRole("tab", { name: /Paste Text/ }));
-    await user.type(screen.getByLabelText("Paste your notes or text"), value);
+    const field = screen.getByLabelText("Paste your notes or text");
+    await user.click(field);
+    await user.paste(value);
   }
 
   it("opens with clean source tabs, 1-tap outputs, and instant action button", async () => {
