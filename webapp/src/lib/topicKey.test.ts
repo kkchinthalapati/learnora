@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { bestTopicMatch, normaliseTopicKey, topicMatches } from "./topicKey";
+import {
+  bestTopicMatch,
+  canonicalTopicKey,
+  normaliseTopicKey,
+  resolveTopicKeyForConcept,
+  topicMatches,
+} from "./topicKey";
 
 describe("normaliseTopicKey", () => {
   it("lowercases, trims, collapses whitespace and strips punctuation", () => {
@@ -55,5 +61,33 @@ describe("bestTopicMatch", () => {
   it("returns -1 for nothing or no match", () => {
     expect(bestTopicMatch("", decks)).toBe(-1);
     expect(bestTopicMatch("Photosynthesis", decks)).toBe(-1);
+  });
+});
+
+describe("canonicalTopicKey & resolveTopicKeyForConcept", () => {
+  it("normalises multi-word concepts across filler words, word ordering, accents and possessives", () => {
+    expect(canonicalTopicKey("Conservation of mass")).toBe("conservation mass");
+    expect(canonicalTopicKey("the mass conservation")).toBe("conservation mass");
+    expect(canonicalTopicKey("The rule of hydrolysis")).toBe("hydrolysi");
+    expect(canonicalTopicKey("Hydrolysis rule")).toBe("hydrolysi");
+    expect(canonicalTopicKey("Le Châtelier's principle!")).toBe(
+      canonicalTopicKey("le chatelier principle"),
+    );
+  });
+
+  it("resolves canonical matches and unambiguous equivalent names without misattributing ties", () => {
+    const candidates = [
+      { key: "conservation of mass", label: "Conservation of mass" },
+      { key: "cell division", label: "Cell division" },
+      { key: "cell transport", label: "Cell transport" },
+      { key: "fractions", label: "Equivalent fractions" },
+    ];
+    expect(resolveTopicKeyForConcept("Mass conservation", "conservation mass", candidates)).toBe(
+      "conservation of mass",
+    );
+    expect(resolveTopicKeyForConcept("Equivalent fractions", "equivalent fractions", candidates)).toBe(
+      "fractions",
+    );
+    expect(resolveTopicKeyForConcept("Cells", "cells", candidates)).toBeNull();
   });
 });

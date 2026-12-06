@@ -203,4 +203,44 @@ describe("buildLearnerUnderstanding", () => {
     });
     expect(improvingRes[0].mastery).toBeGreaterThan(repeatedRes[0].mastery);
   });
+
+  it("joins attempts and misconceptions across filler words, word ordering, accents, and equivalent topic names", () => {
+    const res = buildLearnerUnderstanding({
+      quizAttempts: [
+        attempt(
+          "a1",
+          [
+            { topic: "Conservation of mass", correct: false, ref: "cm1" },
+            { topic: "Conservation of mass", correct: true, ref: "cm2" },
+            { topic: "Le Châtelier's principle", correct: false, ref: "lc1" },
+            { topic: "Le Châtelier's principle", correct: true, ref: "lc2" },
+          ],
+          "2026-12-03T10:00:00Z",
+        ),
+      ],
+      misconceptions: [
+        misc({
+          id: "m-mass",
+          concept: "the mass conservation",
+          conceptKey: "conservation mass",
+          timesObserved: 2,
+        }),
+        misc({
+          id: "m-lechat",
+          concept: "Le Chatelier principle",
+          conceptKey: "chatelier le principle",
+          timesObserved: 1,
+        }),
+      ],
+      now: NOW,
+    });
+
+    expect(res).toHaveLength(2);
+    const mass = res.find((r) => r.key === "conservation of mass");
+    const lechat = res.find((r) => r.key === "le ch telier s principle" || r.label.includes("Châtelier"));
+    expect(mass?.hasActiveMisconception).toBe(true);
+    expect(mass?.repeatedMisconceptions).toBe(1);
+    expect(mass?.state).toBe("not_yet_understood");
+    expect(lechat?.hasActiveMisconception).toBe(true);
+  });
 });

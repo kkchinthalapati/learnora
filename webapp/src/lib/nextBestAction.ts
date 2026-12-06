@@ -16,6 +16,11 @@ import {
   recommendDifficulty,
   type PracticeDifficulty,
 } from "./adaptiveDifficulty";
+import {
+  canonicalTopicKey,
+  normaliseTopicKey,
+  resolveTopicKeyForConcept,
+} from "./topicKey";
 import type { TopicUnderstanding } from "./learnerUnderstanding";
 
 export type NextActionKind =
@@ -105,12 +110,21 @@ export function buildLearningFeed(input: {
     (a, b) => (b.reappearedCount ?? 0) - (a.reappearedCount ?? 0),
   );
   const byKey = new Map(understanding.map((u) => [u.key, u]));
+  const topicForMisconception = (m: Misconception): TopicUnderstanding | undefined => {
+    const resolved = resolveTopicKeyForConcept(m.concept, m.conceptKey, understanding);
+    return resolved ? byKey.get(resolved) : undefined;
+  };
+  const fallbackKeyForMisconception = (m: Misconception): string =>
+    canonicalTopicKey(m.concept) ||
+    canonicalTopicKey(m.conceptKey) ||
+    normaliseTopicKey(m.conceptKey || m.concept);
 
   // 1. Due for revision: due check-backs + fading topics + resolved misconceptions >14d old
   const dueForRevision: FeedTopicItem[] = [];
   for (const m of dueCheckBacks) {
+    const u = topicForMisconception(m);
     dueForRevision.push({
-      key: m.conceptKey || m.concept.toLowerCase(),
+      key: u?.key ?? fallbackKeyForMisconception(m),
       label: m.concept,
       subject: m.subject ?? null,
       why:
@@ -154,13 +168,18 @@ export function buildLearningFeed(input: {
       (now.getTime() - new Date(m.resolvedAt).getTime()) / 86_400_000,
     );
     if (daysResolved < RESOLVED_VERIFY_DAYS) continue;
-    const u = byKey.get((m.conceptKey || m.concept).toLowerCase());
+    const u = topicForMisconception(m);
     if (u && u.daysSincePractice !== null && u.daysSincePractice < RESOLVED_VERIFY_DAYS) {
       continue;
     }
-    if (!dueForRevision.some((d) => d.label.toLowerCase() === m.concept.toLowerCase())) {
+    const resolvedKey = u?.key ?? fallbackKeyForMisconception(m);
+    if (
+      !dueForRevision.some(
+        (d) => d.key === resolvedKey || d.label.toLowerCase() === m.concept.toLowerCase(),
+      )
+    ) {
       dueForRevision.push({
-        key: m.conceptKey || m.concept.toLowerCase(),
+        key: resolvedKey,
         label: m.concept,
         subject: m.subject ?? null,
         why: `You resolved ${m.concept} ${daysResolved} days ago — a short check confirms it is still solid.`,
@@ -193,7 +212,8 @@ export function buildLearningFeed(input: {
     const activeM = misconceptions.find(
       (m) =>
         m.status !== "resolved" &&
-        (m.conceptKey || m.concept).toLowerCase() === u.key,
+        (topicForMisconception(m)?.key === u.key ||
+          fallbackKeyForMisconception(m) === u.key),
     );
     const diff = recommendDifficulty({
       understanding: u,

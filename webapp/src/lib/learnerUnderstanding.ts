@@ -22,7 +22,11 @@ import { collectAttempts, type Attempt } from "./attempts";
 import { buildKnowledge, type TopicKnowledge } from "./knowledgeModel";
 import type { Misconception } from "./misconceptions";
 import { mistakeLifecycleStage } from "./mistakeLoop";
-import { normaliseTopicKey } from "./topicKey";
+import {
+  canonicalTopicKey,
+  normaliseTopicKey,
+  resolveTopicKeyForConcept,
+} from "./topicKey";
 import { parseStoredAnswers } from "../views/quiz/quizMeta";
 
 export type MasteryEstimateState =
@@ -292,17 +296,6 @@ export function buildLearnerUnderstanding(input: {
   const subjects = new Map<string, string>();
   const verifiedByKey = new Map<string, Attempt[]>();
 
-  for (const a of attempts) {
-    const tKey = a.skill ?? a.topicKey;
-    if (!tKey) continue;
-    if (!labels.has(tKey)) labels.set(tKey, titleCase(a.topicKey || tKey));
-    if (a.verified) {
-      const list = verifiedByKey.get(tKey) ?? [];
-      list.push(a);
-      verifiedByKey.set(tKey, list);
-    }
-  }
-
   for (const qa of quizAttempts) {
     const fId = folderOfQuiz.get(qa.quiz_id) ?? null;
     const fName = fId ? folderById.get(fId) : undefined;
@@ -333,9 +326,34 @@ export function buildLearnerUnderstanding(input: {
     }
   }
 
+  for (const a of attempts) {
+    const tKey = a.skill ?? a.topicKey;
+    if (!tKey) continue;
+    if (!labels.has(tKey)) labels.set(tKey, titleCase(a.topicKey || tKey));
+    if (a.verified) {
+      const list = verifiedByKey.get(tKey) ?? [];
+      list.push(a);
+      verifiedByKey.set(tKey, list);
+    }
+  }
+
+  const knowledgeCandidates = [...knowledgeByKey.keys()].map((k) => ({
+    key: k,
+    label: labels.get(k),
+  }));
+
   const misconceptionsByKey = new Map<string, Misconception[]>();
   for (const m of misconceptions) {
-    const key = normaliseTopicKey(m.conceptKey || m.concept);
+    const matchedKey = resolveTopicKeyForConcept(
+      m.concept,
+      m.conceptKey,
+      knowledgeCandidates,
+    );
+    const key =
+      matchedKey ??
+      (canonicalTopicKey(m.concept) ||
+        canonicalTopicKey(m.conceptKey) ||
+        normaliseTopicKey(m.conceptKey || m.concept));
     if (!key) continue;
     if (!labels.has(key) && m.concept) labels.set(key, m.concept);
     if (!subjects.has(key) && m.subject) subjects.set(key, m.subject);

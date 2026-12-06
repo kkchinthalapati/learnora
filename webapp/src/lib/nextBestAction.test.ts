@@ -159,4 +159,56 @@ describe("buildLearningFeed", () => {
     });
     expect(breakFeed.nextBestAction?.kind).toBe("switch_subject_or_break");
   });
+
+  it("preserves misconceptionId links when topic labels and conceptKey differ by filler words, word order, or equivalent name", () => {
+    const u = buildLearningFeed({
+      understanding: [
+        topic({
+          key: "conservation of mass",
+          label: "Conservation of mass",
+          state: "not_yet_understood",
+          mastery: 0.3,
+          repeatedMisconceptions: 1,
+          hasActiveMisconception: true,
+        }),
+      ],
+      misconceptions: [
+        misc({
+          id: "m-mass-42",
+          concept: "Mass conservation",
+          conceptKey: "conservation mass",
+          timesObserved: 2,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(u.needsAttention).toHaveLength(1);
+    expect(u.needsAttention[0].misconceptionId).toBe("m-mass-42");
+    expect(u.nextBestAction?.misconceptionId).toBe("m-mass-42");
+    expect(u.nextBestAction?.href).toContain("misconception=m-mass-42");
+
+    const equiv = buildLearningFeed({
+      understanding: [
+        topic({
+          key: "fractions",
+          label: "Equivalent fractions",
+          state: "not_yet_understood",
+          mastery: 0.35,
+          repeatedMisconceptions: 1,
+          hasActiveMisconception: true,
+        }),
+      ],
+      misconceptions: [
+        misc({
+          id: "m-frac-7",
+          concept: "Equivalent fractions",
+          conceptKey: "equivalent fractions",
+          timesObserved: 2,
+        }),
+      ],
+      now: NOW,
+    });
+    expect(equiv.needsAttention[0].misconceptionId).toBe("m-frac-7");
+    expect(equiv.nextBestAction?.misconceptionId).toBe("m-frac-7");
+  });
 });
