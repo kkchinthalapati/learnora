@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { materialsApi } from "../api/materials";
+import { isMaterialActivelyProcessing } from "../lib/materialProcessing";
 import { notesKeys } from "./useNotes";
 import { quizzesKeys } from "./useQuizzes";
 import { decksKeys } from "./useDecks";
@@ -15,9 +16,7 @@ export function useMaterials(folderId: string | null = null) {
     queryKey: materialsKeys.list(folderId),
     queryFn: () => materialsApi.fetch(folderId),
     refetchInterval: (query) =>
-      query.state.data?.some(
-        (material) => material.processing_status === "pending",
-      )
+      query.state.data?.some((material) => isMaterialActivelyProcessing(material))
         ? 5000
         : false,
   });
@@ -29,7 +28,7 @@ export function useMaterial(id: string) {
     queryFn: () => materialsApi.fetchById(id),
     enabled: !!id,
     refetchInterval: (query) =>
-      query.state.data?.processing_status === "pending" ? 5000 : false,
+      query.state.data && isMaterialActivelyProcessing(query.state.data) ? 5000 : false,
   });
 }
 

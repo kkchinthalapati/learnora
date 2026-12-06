@@ -15,6 +15,7 @@ import {
   type LessonProgress,
 } from "../../lib/lessons";
 import {
+  clearMaterialProcessing,
   deriveMaterialStatus,
   isProcessingStale,
   processingStamp,
@@ -93,7 +94,10 @@ export function LessonRows({
                   <Button size="sm" variant="secondary" onClick={() => retry.mutate(m.id)}>
                     Retry
                   </Button>
-                  {stale ? <DeleteLessonButton lesson={m} /> : null}
+                  <DeleteLessonButton
+                    lesson={m}
+                    onDeleted={() => clearMaterialProcessing(m.id)}
+                  />
                 </>
               ) : (
                 <>

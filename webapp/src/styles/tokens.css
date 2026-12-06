@@ -329,6 +329,15 @@
   /* Track/fill behind segmented controls, empty week-day squares, and the
      quiet button's hover. */
   --track: #eceee8;
+  /* The exercise book's page (DESIGN.md 0.8, same as landing.css): a feint
+     ruled line every --rule-gap, and the red margin line down the left of
+     the content column. Decoration only, never a status. The ruled colour is
+     --ruling (declared on `body` below, because it mixes --text), so every
+     accent preset and both modes follow with no second copy; the margin line
+     is a pen mark rather than a tint, so it has its own value and a dark twin
+     in themes.css. */
+  --rule-gap: 32px;
+  --margin-rule: #e8a7a7;
 
   /* Type roles. --fs-4xl (clamp 38→52) is the display tier and --fs-3xl
      (clamp 30→38) the page title; these fill the reading sizes between. */

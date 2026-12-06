@@ -5,7 +5,8 @@ import type { Flashcard, FlashcardDue } from "./types";
 /** Route slugs that stand for a computed set of cards, not a flashcard_decks
  *  row. They are not UUIDs, so they must never reach a `deck_id` filter
  *  (Postgres answers 400 "invalid input syntax for type uuid"). */
-export const VIRTUAL_DECK_IDS: readonly string[] = ["daily-drill"];
+export const DAILY_DRILL_DECK_ID = "daily-drill";
+export const VIRTUAL_DECK_IDS: readonly string[] = [DAILY_DRILL_DECK_ID];
 export const isVirtualDeckId = (id: string): boolean => VIRTUAL_DECK_IDS.includes(id);
 
 export const CARD_MEDIA_BUCKET = "card-media";
@@ -61,7 +62,7 @@ function isMissingLastReviewedColumn(error: {
 /* Direct port of js/api.js's `Flashcards` object (:697-782). */
 export const flashcardsApi = {
   async fetchByDeck(deckId: string): Promise<Flashcard[]> {
-    if (isVirtualDeckId(deckId)) return [];
+    if (!deckId || isVirtualDeckId(deckId)) return [];
     const userId = await requireUserId();
     const { data, error } = await supabase
       .from("flashcards")

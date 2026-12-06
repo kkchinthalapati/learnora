@@ -863,4 +863,22 @@ describe("useStudyRoom", () => {
     expect(channel?.untrack).toHaveBeenCalled();
     expect(supabase.removeChannel).toHaveBeenCalledWith(channel);
   });
+
+  it("stops retrying after consecutive CHANNEL_ERROR events", () => {
+    const { result } = renderHook(() => useStudyRoom("global"), {
+      wrapper: createWrapper(),
+    });
+
+    const channel = mockChannelsMap.get("study-room:global");
+    expect(channel?._subscribeCb).toBeDefined();
+
+    act(() => {
+      channel?._subscribeCb?.("CHANNEL_ERROR");
+      channel?._subscribeCb?.("CHANNEL_ERROR");
+    });
+
+    expect(result.current.isConnected).toBe(false);
+    expect(channel?.unsubscribe).toHaveBeenCalled();
+    expect(supabase.removeChannel).toHaveBeenCalledWith(channel);
+  });
 });

@@ -136,4 +136,53 @@ describe("tasksApi", () => {
     await tasksApi.updateDueDate(1, "");
     expect(capturedBody).toEqual({ due_date: null });
   });
+
+  it("falls back cleanly if tasks.misconception_id column is absent and surfaces friendly duplicate error", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`${SUPABASE_URL}/rest/v1/tasks`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>[];
+        bodies.push(body[0]);
+        if ("misconception_id" in body[0]) {
+          return HttpResponse.json(
+            { code: "PGRST204", message: "Could not find the 'misconception_id' column" },
+            { status: 400 },
+          );
+        }
+        return HttpResponse.json(null, { status: 201 });
+      }),
+    );
+
+    await tasksApi.add("Check back: Osmosis", "2026-12-08", "m-1");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toHaveProperty("misconception_id", "m-1");
+    expect(bodies[1]).not.toHaveProperty("misconception_id");
+
+    server.use(
+      http.post(`${SUPABASE_URL}/rest/v1/tasks`, () =>
+        HttpResponse.json({ code: "23505", message: "duplicate key value" }, { status: 409 }),
+      ),
+    );
+    await expect(tasksApi.add("Check back: Osmosis", "2026-12-08", "m-1")).rejects.toThrow(
+      "This check-back is already in your tasks.",
+    );
+  });
+
+  it("marks open linked misconception tasks done on check-back completion", async () => {
+    let capturedUrl: URL | undefined;
+    let capturedBody: Record<string, unknown> | undefined;
+    server.use(
+      http.patch(`${SUPABASE_URL}/rest/v1/tasks`, async ({ request }) => {
+        capturedUrl = new URL(request.url);
+        capturedBody = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    await tasksApi.completeByMisconception("m-1");
+    expect(capturedUrl?.searchParams.get("user_id")).toBe("eq.user-1");
+    expect(capturedUrl?.searchParams.get("misconception_id")).toBe("eq.m-1");
+    expect(capturedUrl?.searchParams.get("is_done")).toBe("eq.false");
+    expect(capturedBody).toEqual({ is_done: true });
+  });
 });

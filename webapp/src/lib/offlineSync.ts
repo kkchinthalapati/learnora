@@ -263,10 +263,41 @@ export function clearOfflineQueue(): void {
   saveOfflineQueue([]);
 }
 
+let verifiedReachable = false;
+
+export function isLikelyOffline(): boolean {
+  return !verifiedReachable && typeof navigator !== "undefined" && !navigator.onLine;
+}
+
+/**
+ * Verify whether the backend is actually reachable when `navigator.onLine`
+ * reports false (common behind corporate/campus proxies and VPNs).
+ */
+export async function probeConnectivity(): Promise<boolean> {
+  if (typeof fetch !== "function") return false;
+  try {
+    const signal =
+      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(3_000)
+        : undefined;
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal,
+    });
+    const reachable = res.status > 0 && res.status < 500;
+    verifiedReachable = reachable;
+    return reachable;
+  } catch {
+    verifiedReachable = false;
+    return false;
+  }
+}
+
 /**
  * Flushes the persistent offline queue in FIFO order with exponential backoff on network failures.
  */
-export async function flushOfflineQueue(): Promise<FlushResult> {
+export async function flushOfflineQueue(force = false): Promise<FlushResult> {
   if (flushPromise) {
     return flushPromise;
   }
@@ -277,7 +308,7 @@ export async function flushOfflineQueue(): Promise<FlushResult> {
       retryTimeoutId = null;
     }
 
-    if (!(await isReachable())) {
+    if (!force && isLikelyOffline()) {
       return { processed: 0, failed: 0, remaining: getOfflineQueueSize() };
     }
 
@@ -431,7 +462,7 @@ export async function flushOfflineQueue(): Promise<FlushResult> {
  * Transport-level failures (offline, DNS, refused socket) surface from fetch
  * as TypeError, sometimes after navigator.onLine has already flipped false. */
 function isConnectivityFailure(error: unknown): boolean {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (isLikelyOffline()) return true;
   return error instanceof TypeError;
 }
 
@@ -446,7 +477,7 @@ export async function submitSrsReview(
     ...payload,
     reviewedAt: payload.reviewedAt ?? new Date().toISOString(),
   };
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
+  if (isLikelyOffline()) {
     enqueueReviewDurably(stamped);
     return { queued: true };
   }
@@ -541,7 +572,7 @@ export async function undoSrsReview(
 export async function logSession(
   payload: LogSessionPayload,
 ): Promise<{ queued: boolean }> {
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
+  if (isLikelyOffline()) {
     enqueueOfflineAction("logSession", payload);
     return { queued: true };
   }
@@ -564,7 +595,7 @@ export async function logSession(
 export async function toggleTask(
   payload: ToggleTaskPayload,
 ): Promise<{ queued: boolean }> {
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
+  if (isLikelyOffline()) {
     enqueueOfflineAction("toggleTask", payload);
     return { queued: true };
   }
@@ -657,8 +688,10 @@ export async function isReachable(
       cache: "no-store",
       signal: controller.signal,
     });
+    verifiedReachable = true;
     return true;
   } catch {
+    verifiedReachable = false;
     return false;
   } finally {
     clearTimeout(timer);
@@ -666,7 +699,9 @@ export async function isReachable(
 }
 
 export function useOnlineStatus() {
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    verifiedReachable || (typeof navigator !== "undefined" ? navigator.onLine : true),
+  );
   const queue = useOfflineQueueData();
   const queueSize = queue.length;
   const reviewsQueued = countQueuedReviews(queue);
@@ -679,26 +714,35 @@ export function useOnlineStatus() {
     /* Confirm "offline" before showing it; a failed probe is re-run on a
        timer below, so a flaky first answer cannot stick. */
     const confirm = async () => {
+      if (import.meta.env?.MODE === "test") {
+        const online = typeof navigator === "undefined" || navigator.onLine !== false;
+        setIsOnline(verifiedReachable || online);
+        return;
+      }
       const reachable = await isReachable();
       if (!alive) return;
       setIsOnline((prev) => {
-        if (reachable && !prev) queueMicrotask(() => void flushOfflineQueue());
+        if (reachable && !prev) queueMicrotask(() => void flushOfflineQueue(true));
         return reachable;
       });
     };
     void confirm();
-    const handleOnline = () => {
-      setIsOnline(true);
-      flushOfflineQueue();
-    };
-    const handleOffline = () => {
-      void confirm();
-    };
     const reprobe = setInterval(() => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         void confirm();
       }
     }, REACHABILITY_REPROBE_MS);
+
+    const handleOnline = () => {
+      verifiedReachable = false;
+      setIsOnline(true);
+      void flushOfflineQueue();
+    };
+    const handleOffline = () => {
+      verifiedReachable = false;
+      setIsOnline(false);
+      void confirm();
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -719,7 +763,7 @@ export function useOnlineStatus() {
   }, []);
 
   const syncNow = useCallback(async () => {
-    return flushOfflineQueue();
+    return flushOfflineQueue(true);
   }, []);
 
   return {

@@ -137,6 +137,11 @@ function Argument({ m }: { m: Misconception }) {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 15_000);
     setPhase({ kind: "thinking" });
     try {
       const line = await pastYouSays(
@@ -171,6 +176,13 @@ function Argument({ m }: { m: Misconception }) {
         setPhase({ kind: "listening" });
       }
     } catch (err) {
+      if (timedOut) {
+        setPhase({
+          kind: "error",
+          message: "Past you took too long to answer. Try again.",
+        });
+        return;
+      }
       if (controller.signal.aborted) return;
       setPhase({
         kind: "error",
@@ -179,6 +191,8 @@ function Argument({ m }: { m: Misconception }) {
             ? err.message
             : "Past you didn’t answer. That’s on our side, not yours.",
       });
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }
 

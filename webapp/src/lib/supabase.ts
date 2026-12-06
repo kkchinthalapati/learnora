@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_URL } from "./supabaseUrl";
+export { SUPABASE_URL };
 
 /* Same project and options as js/supabase.js — both apps run side-by-side
  * against one Supabase project and share the session, which is why
@@ -10,7 +12,6 @@ import { createClient } from "@supabase/supabase-js";
  * vanilla app loads supabase-js from a CDN; here it's an npm dependency so the
  * bundle is self-contained and pinned. */
 
-export const SUPABASE_URL = "https://mlvgqwqiynpwpwzqufdf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_mN1UvxPjHhn6L583LjrSFw_FWY8kRrt";
 
 /* Captured before createClient() below gets a chance to touch it —

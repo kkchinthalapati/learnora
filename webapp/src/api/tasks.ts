@@ -17,21 +17,61 @@ export const tasksApi = {
     return data ?? [];
   },
 
-  async add(text: string, dueDate: string | null = null): Promise<void> {
+  async add(
+    text: string,
+    dueDate: string | null = null,
+    misconceptionId: string | null = null,
+  ): Promise<void> {
     const userId = await requireUserId();
     /* The inputs cap at TASK_MAX; this also covers tasks the AI creates. */
     const capped = text.slice(0, TASK_MAX);
+    const baseRow = {
+      text: capped,
+      is_done: false,
+      user_id: userId,
+      due_date: dueDate || null,
+    };
     const { error } = await supabase
       .from("tasks")
       .insert([
         {
-          text: capped,
-          is_done: false,
-          user_id: userId,
-          due_date: dueDate || null,
+          ...baseRow,
+          ...(misconceptionId ? { misconception_id: misconceptionId } : {}),
         },
       ]);
-    if (error) throw new Error(error.message);
+    if (error) {
+      /* Defensive fallback if frontend deploys ahead of 20261204000000. */
+      if (
+        misconceptionId &&
+        (error.code === "42703" || error.code === "PGRST204" || /misconception_id/i.test(error.message))
+      ) {
+        const retry = await supabase.from("tasks").insert([baseRow]);
+        if (!retry.error) return;
+        throw new Error(retry.error.message);
+      }
+      if (error.code === "23505") {
+        throw new Error("This check-back is already in your tasks.");
+      }
+      throw new Error(error.message);
+    }
+  },
+
+  async completeByMisconception(misconceptionId: string): Promise<void> {
+    const userId = await requireUserId();
+    const { error } = await supabase
+      .from("tasks")
+      .update({ is_done: true })
+      .eq("user_id", userId)
+      .eq("misconception_id", misconceptionId)
+      .eq("is_done", false);
+    if (
+      error &&
+      error.code !== "42703" &&
+      error.code !== "PGRST204" &&
+      !/misconception_id/i.test(error.message)
+    ) {
+      throw new Error(error.message);
+    }
   },
 
   async toggle(id: number, currentStatus: boolean): Promise<void> {

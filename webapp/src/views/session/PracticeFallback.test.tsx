@@ -71,6 +71,25 @@ describe("Practice when the AI can't write problems", () => {
     expect(await screen.findByText(/temporarily unavailable/i)).toBeInTheDocument();
     expect(screen.queryByText("Bank question 0?")).toBeNull();
   });
+
+  it("never calls bankFirst for foundation difficulty and excludes Higher-tier bank rows on AI fallback", async () => {
+    mocks.generate.mockRejectedValue(new Error("AI is temporarily unavailable."));
+    mocks.bank.mockResolvedValue(BANK);
+    renderWithAuth(
+      <Routes>
+        <Route path="/study/:sessionId" element={<SessionView />} />
+      </Routes>,
+      { session: fakeSession() },
+      { initialEntries: ["/study/new?mode=practice&topic=Osmosis&difficulty=foundation"] },
+    );
+    expect(await screen.findByText("Bank question 0?")).toBeInTheDocument();
+    expect(mocks.first).not.toHaveBeenCalled();
+    expect(mocks.bank).toHaveBeenCalledWith(
+      expect.stringContaining("Osmosis"),
+      expect.any(Number),
+      { excludeHigherTiers: true },
+    );
+  });
 });
 
 describe("Practice on a banked spec topic", () => {

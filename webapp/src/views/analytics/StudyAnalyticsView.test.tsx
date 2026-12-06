@@ -11,6 +11,11 @@ import type { StudySession, QuizAttempt, Folder, Exam } from "../../api/types";
 
 const rest = (path: string) => `${SUPABASE_URL}/rest/v1/${path}`;
 
+function isoDaysAgo(days: number, time = "10:00:00.000Z"): string {
+  const d = new Date(Date.now() - days * 86_400_000);
+  return `${d.toISOString().slice(0, 10)}T${time}`;
+}
+
 describe("StudyAnalyticsView", () => {
   beforeEach(() => {
     mockAuthSession("user-1");
@@ -24,8 +29,8 @@ describe("StudyAnalyticsView", () => {
       folder_id: "f-1",
       minutes: 50,
       timer_type: "pomodoro",
-      started_at: "2026-08-22T10:00:00.000Z",
-      created_at: "2026-08-22T10:50:00.000Z",
+      started_at: isoDaysAgo(2, "10:00:00.000Z"),
+      created_at: isoDaysAgo(2, "10:50:00.000Z"),
     },
     {
       id: "sess-2",
@@ -34,8 +39,8 @@ describe("StudyAnalyticsView", () => {
       folder_id: "f-2",
       minutes: 70,
       timer_type: "stopwatch",
-      started_at: "2026-08-23T11:00:00.000Z",
-      created_at: "2026-08-23T12:10:00.000Z",
+      started_at: isoDaysAgo(1, "11:00:00.000Z"),
+      created_at: isoDaysAgo(1, "12:10:00.000Z"),
     },
   ];
 
@@ -48,7 +53,7 @@ describe("StudyAnalyticsView", () => {
       total: 10,
       answers_json: {},
       weak_topics: ["Vectors"],
-      created_at: "2026-08-23T11:30:00.000Z",
+      created_at: isoDaysAgo(1, "11:30:00.000Z"),
     },
   ];
 

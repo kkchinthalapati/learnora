@@ -23,11 +23,11 @@ export function useFlashcards() {
   });
 }
 
-export function useFlashcardsByDeck(deckId: string) {
+export function useFlashcardsByDeck(deckId: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: flashcardsKeys.byDeck(deckId),
     queryFn: () => flashcardsApi.fetchByDeck(deckId),
-    enabled: !!deckId && !isVirtualDeckId(deckId),
+    enabled: (options?.enabled ?? true) && !!deckId && !isVirtualDeckId(deckId),
   });
 }
 
@@ -39,10 +39,11 @@ export function useFlashcardsDueCount(options?: { enabled?: boolean }) {
   });
 }
 
-export function useAllDueFlashcards(limit = 50) {
+export function useAllDueFlashcards(limit = 50, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: flashcardsKeys.allDue(limit),
     queryFn: () => flashcardsApi.fetchAllDue(limit),
+    enabled: options?.enabled ?? true,
   });
 }
 

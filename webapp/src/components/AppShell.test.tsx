@@ -68,17 +68,17 @@ describe("AppShell", () => {
     expect(document.getElementById("page-content")).toHaveFocus();
   });
 
-  it("has five destinations: Home, Subjects, Plan, Exam Prep and Progress", () => {
+  it("has five destinations: Home, Subjects, Practice, Plan and Progress", () => {
     serveDueCount(0);
     renderShell("/");
     const links = within(mainNav()).getAllByRole("link");
 
-    expect(links.map((l) => l.textContent)).toEqual(["Home", "Subjects", "Plan", "Exam Prep", "Progress"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Home", "Subjects", "Practice", "Plan", "Progress"]);
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "/",
       "/subjects",
+      "/study",
       "/plan",
-      "/exam-prep",
       "/analytics",
     ]);
   });
@@ -104,10 +104,20 @@ describe("AppShell", () => {
     expect(within(phone).getByRole("link", { name: "Subjects" })).toHaveAttribute("aria-current", "true");
   });
 
-  it("shows how many cards are due on Subjects, and nothing when none are", async () => {
+  it("keeps Plan lit on planner routes such as Tasks", async () => {
+    serveDueCount(0);
+    renderShell("/tasks");
+
+    await screen.findByText("Tasks view");
+    expect(within(mainNav()).getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "true");
+    expect(within(mainNav()).getByRole("link", { name: "Subjects" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows how many cards are due on Practice, and nothing when none are", async () => {
     serveDueCount(3);
     renderShell("/");
-    expect(await within(mainNav()).findByText("3")).toBeInTheDocument();
+    const practice = within(mainNav()).getByRole("link", { name: /Practice/ });
+    expect(await within(practice).findByText("3")).toBeInTheDocument();
   });
 
   it("shows no due count when nothing is due", async () => {

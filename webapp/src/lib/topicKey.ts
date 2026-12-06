@@ -14,6 +14,129 @@ export function normaliseTopicKey(label: string): string {
     .trim();
 }
 
+/** Words that carry no distinguishing meaning in a concept or topic name.
+ *  Shared between misconception deduping (`conceptKey`) and adaptive
+ *  understanding matching (`canonicalTopicKey`). */
+export const CONCEPT_FILLER = new Set([
+  "the",
+  "a",
+  "an",
+  "of",
+  "in",
+  "on",
+  "for",
+  "to",
+  "and",
+  "or",
+  "is",
+  "are",
+  "that",
+  "this",
+  "how",
+  "why",
+  "what",
+  "when",
+  "with",
+  "about",
+  "student",
+  "thinks",
+  "believes",
+  "confusion",
+  "misconception",
+  "concept",
+  "rule",
+  "idea",
+]);
+
+function singulariseWord(w: string): string {
+  return w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
+}
+
+/**
+ * Canonical, word-order-independent key for a topic or concept label.
+ *
+ * Strips accents, possessives, punctuation, single-character leftovers, and
+ * filler words, optionally lightly singularises, then deduplicates and sorts
+ * alphabetically so "Conservation of mass", "the mass conservation", and
+ * stored `concept_key` values ("conservation mass") resolve to one key.
+ */
+export function canonicalTopicKey(
+  raw: string,
+  options: { singularise?: boolean; maxLength?: number } = {},
+): string {
+  const { singularise = true, maxLength = 120 } = options;
+  const cleaned = raw
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    /* Possessives before punctuation so "Châtelier's" and "Chatelier" agree. */
+    .replace(/['’]s\b/g, "");
+
+  const wordsList = cleaned
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !CONCEPT_FILLER.has(w))
+    .map((w) => (singularise ? singulariseWord(w) : w));
+
+  if (wordsList.length === 0) {
+    return raw.toLowerCase().replace(/\s+/g, " ").trim().slice(0, maxLength);
+  }
+
+  return [...new Set(wordsList)].sort().join(" ").slice(0, maxLength);
+}
+
+/**
+ * Resolve which candidate topic key a misconception (`concept` + stored
+ * `conceptKey`) belongs to, or `null` if none match unambiguously.
+ *
+ * Precedence:
+ *  1. Exact `normaliseTopicKey` match against a candidate's key or label.
+ *  2. Exact `canonicalTopicKey` match (filler-stripped, accent-stripped,
+ *     word-order-independent) against a candidate's key or label.
+ *  3. Unambiguous `bestTopicMatch` against candidate labels/keys.
+ */
+export function resolveTopicKeyForConcept(
+  concept: string,
+  conceptKeyFallback: string | undefined,
+  candidates: ReadonlyArray<{ key: string; label?: string }>,
+): string | null {
+  if (candidates.length === 0) return null;
+  const normConcept = normaliseTopicKey(concept);
+  const normFallback = conceptKeyFallback ? normaliseTopicKey(conceptKeyFallback) : "";
+
+  for (const c of candidates) {
+    const cKeyNorm = normaliseTopicKey(c.key);
+    const cLabelNorm = c.label ? normaliseTopicKey(c.label) : "";
+    if (
+      (normConcept && (cKeyNorm === normConcept || cLabelNorm === normConcept)) ||
+      (normFallback && (cKeyNorm === normFallback || cLabelNorm === normFallback))
+    ) {
+      return c.key;
+    }
+  }
+
+  const canonConcept = concept.trim() ? canonicalTopicKey(concept) : "";
+  const canonFallback = conceptKeyFallback?.trim()
+    ? canonicalTopicKey(conceptKeyFallback)
+    : "";
+
+  for (const c of candidates) {
+    const cKeyCanon = canonicalTopicKey(c.key);
+    const cLabelCanon = c.label ? canonicalTopicKey(c.label) : "";
+    if (
+      (canonConcept && (cKeyCanon === canonConcept || cLabelCanon === canonConcept)) ||
+      (canonFallback && (cKeyCanon === canonFallback || cLabelCanon === canonFallback))
+    ) {
+      return c.key;
+    }
+  }
+
+  const candidateLabels = candidates.map((c) => c.label?.trim() || c.key);
+  const probe = concept.trim() || conceptKeyFallback || "";
+  const idx = probe ? bestTopicMatch(probe, candidateLabels) : -1;
+  return idx !== -1 ? candidates[idx].key : null;
+}
+
 /* Words, lightly singularised, so "Cells" and "cell" agree. */
 function words(key: string): string[] {
   return key

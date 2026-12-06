@@ -553,7 +553,8 @@
   resize: none;
   overflow-y: auto;
   font: inherit;
-  line-height: 1.4;
+  color: inherit;
+  line-height: 1.45;
   max-height: 160px;
 }
 

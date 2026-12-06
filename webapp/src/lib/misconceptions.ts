@@ -59,13 +59,25 @@ export interface Misconception {
   /** AI-labelled and not in the catalogue: unverified. */
   provisional?: boolean;
   /** Set when no named belief fits: what kind of slip it was. */
-  errorType?: "concept" | "misread" | "calculation" | "time" | null;
+  errorType?:
+    | "concept"
+    | "misread"
+    | "calculation"
+    | "time"
+    | "memory"
+    | "method"
+    | "incomplete"
+    | "guess"
+    | "uncertain"
+    | null;
   catalogueId?: string | null;
   /** The re-teach and contrast example shown as the repair. */
   repairText?: string | null;
   contrastText?: string | null;
   repairedAt?: string | null;
   retestDueAt?: string | null;
+  /** Number of times this misconception returned after being resolved. */
+  reappearedCount?: number;
   /** Questions that can't count as a "new" retest: the ones failed, and the
    *  repair's own check. */
   excludedQuestionKeys?: string[];
@@ -130,46 +142,14 @@ export const MIN_CONCEPT_LENGTH = 3;
 
 /** Concept names longer than this are almost always a whole explanation that
  *  landed in the wrong field. Truncated for the key, kept whole for display. */
+import { canonicalTopicKey } from "./topicKey";
+
 const MAX_KEY_LENGTH = 120;
 
 /** How many ledger entries a prompt carries. The same budget reasoning as
  *  `MAX_PROMPT_TOPICS` in studentEvidence: past roughly a dozen, the model
  *  stops treating any single one as important. */
 export const MAX_PROMPT_MISCONCEPTIONS = 10;
-
-/** Words that carry no distinguishing meaning in a concept name. Stripped for
- *  the key so "the rule of hydrolysis" and "hydrolysis rule" collapse to one
- *  row instead of accumulating as two. */
-const FILLER = new Set([
-  "the",
-  "a",
-  "an",
-  "of",
-  "in",
-  "on",
-  "for",
-  "to",
-  "and",
-  "or",
-  "is",
-  "are",
-  "that",
-  "this",
-  "how",
-  "why",
-  "what",
-  "when",
-  "with",
-  "about",
-  "student",
-  "thinks",
-  "believes",
-  "confusion",
-  "misconception",
-  "concept",
-  "rule",
-  "idea",
-]);
 
 /**
  * The dedupe key.
@@ -180,36 +160,14 @@ const FILLER = new Set([
  * grows a separate row per tool and the recurrence signal — the single most
  * valuable thing here — never fires.
  *
- * Lowercase, strip punctuation, drop filler words, sort the remainder. Sorting
- * is what makes it word-order independent, which is where most of the
- * cross-tool variation actually lives.
+ * Delegates to the shared canonical key helper (without singularisation so
+ * persisted `concept_key` rows remain stable across releases).
  */
 export function conceptKey(raw: string): string {
-  const words = raw
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    /* Possessives before punctuation, so "Châtelier's principle" and
-       "Chatelier principle" agree instead of differing by a stray "s". */
-    .replace(/['’]s\b/g, "")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    /* Single characters are always noise here — the leftovers of stripped
-       punctuation, never a concept name a tool would emit on its own. */
-    .filter((w) => w.length > 1 && !FILLER.has(w));
-
-  /* Everything was filler — "the concept of the rule". Fall back to the
-     flattened original so the row still gets a stable key rather than an
-     empty one that would collide with every other such case. */
-  if (words.length === 0) {
-    return raw
-      .toLowerCase()
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, MAX_KEY_LENGTH);
-  }
-
-  return [...new Set(words)].sort().join(" ").slice(0, MAX_KEY_LENGTH);
+  return canonicalTopicKey(raw, {
+    singularise: false,
+    maxLength: MAX_KEY_LENGTH,
+  });
 }
 
 /** Trim and collapse whitespace, matching `normaliseTopic` in studentEvidence. */

@@ -125,11 +125,15 @@ only these:
 - Never claim something the data doesn't support. If a figure is an
   estimate, say so.
 
-### 0.7 Dark first
+### 0.7 Dark first, following the system
 
-Dark is the default (`lib/appearance.ts`). Design and check every screen in
-dark first, then light. Accent presets stay in Settings; everything reads
-`--accent` and its roles, so a preset can never break a screen.
+Design and check every screen in dark first, then light. The *default* is
+"system" (`lib/appearance.ts`), the same rule `landing.html` follows: white
+paper in a light setting, the ink-blue book at night. A student arriving from
+the landing page therefore lands in the theme they were just reading, and one
+who picks a mode in Settings keeps it. Accent presets stay in Settings;
+everything reads `--accent` and its roles, so a preset can never break a
+screen.
 
 ### 0.8 Our look: the exercise book (2026-10)
 
@@ -142,11 +146,20 @@ mistakes ledger is. Keep these, and don't drift back to the generic look:
   ruled line that make an "L", with an ochre tick inside. No filled tile, no
   lowercase geometric wordmark, no gradient. `learnora.jpg` is the same mark
   rendered for places that need a raster.
-- **The margin line**: `--margin-rule`, a faint red line down lists
+- **The margin line**: `--margin-rule`, a faint red line down the page. It
+  follows the writing column — placed from `--page-column`, half the page
+  minus half the column, the way `landing.css` places the hero's line — not
+  from the frame's edge, so on a wide monitor it sits beside the text rather
+  than at the far left. `styles/paper.module.css` draws it and the ruling;
+  the shell's content frame composes it, and so do the focus-mode screens
+  that render outside the shell (the study session at its centre column, the
+  check-back, tell them apart, talk past you). It also runs down lists
   (`ListRow`, Home's "Fix these") and the capture box. Decoration only,
   never a status.
-- **Ruled lines**: `--ruling` under what you write in the capture box, which
-  is set in the serif with an italic placeholder.
+- **Ruled lines**: `--ruling`, a feint line every `--rule-gap` (32px) across
+  the page (the same `styles/paper.module.css` sheet) and under what you
+  write in the capture box, which is set in the serif with an italic
+  placeholder.
 - **Spines, not icon tiles**: a list row leads with a 3px spine in its
   subject's colour and a bare 24px icon. Rows share one ruled surface; they
   are not a stack of separate rounded cards.

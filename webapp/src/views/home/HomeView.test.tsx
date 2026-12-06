@@ -14,11 +14,13 @@ const cards = vi.fn();
 const dueCount = vi.fn();
 const continuity = vi.fn();
 const auth = vi.fn();
+const tasks = vi.fn();
 
 vi.mock("../../hooks/useMisconceptions", () => ({ useMisconceptions: () => ledger() }));
 vi.mock("../../hooks/useExams", () => ({ useExams: () => exams() }));
 vi.mock("../../hooks/useFolders", () => ({ useFolders: () => folders() }));
 vi.mock("../../hooks/useMaterials", () => ({ useMaterials: () => materials() }));
+vi.mock("../../hooks/useTasks", () => ({ useTasks: () => tasks() }));
 vi.mock("../../hooks/useFlashcards", () => ({
   useFlashcards: () => cards(),
   useFlashcardsDueCount: () => dueCount(),
@@ -26,6 +28,13 @@ vi.mock("../../hooks/useFlashcards", () => ({
 vi.mock("../../hooks/useContinuity", () => ({ useContinuity: () => continuity() }));
 /* Card sets tie cards to their lesson (lib/lessons deckLessonMap). */
 vi.mock("../../hooks/useDecks", () => ({ useAllDecks: () => ({ data: [], isPending: false }) }));
+vi.mock("../../hooks/useQuizzes", () => ({
+  useQuizAttempts: () => ({ data: [], isPending: false }),
+  useQuizzes: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useLearningEvents", () => ({
+  useLearningEvents: () => ({ data: [], isPending: false }),
+}));
 vi.mock("../../context/auth", () => ({ useOptionalAuth: () => auth() }));
 vi.mock("../../context/timer", () => ({
   useTimer: () => ({ completedFocus: null, dismissCompletedFocus: () => {} }),
@@ -98,6 +107,7 @@ describe("HomeView", () => {
     localStorage.clear();
     ledger.mockReturnValue({ ranked: [], all: [], isPending: false });
     exams.mockReturnValue({ data: [], isPending: false });
+    tasks.mockReturnValue({ data: [], isPending: false });
     folders.mockReturnValue({ data: [], isPending: false });
     materials.mockReturnValue({ data: [], isPending: false, isError: false, refetch: vi.fn() });
     cards.mockReturnValue({ data: [], isPending: false });
@@ -240,5 +250,47 @@ describe("HomeView", () => {
     renderHome();
     expect(screen.getByText("Your lessons didn't load")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("shows upcoming incomplete tasks and hides completed ones", () => {
+    tasks.mockReturnValue({
+      data: [
+        { id: 1, text: "Revise Chapter 3", is_done: false, due_date: "2099-05-10" },
+        { id: 2, text: "Already finished", is_done: true, due_date: "2099-05-01" },
+      ],
+      isPending: false,
+    });
+    renderHome();
+    const region = screen.getByRole("region", { name: "Upcoming tasks" });
+    expect(within(region).getByText("Revise Chapter 3")).toBeInTheDocument();
+    expect(within(region).queryByText("Already finished")).not.toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "All tasks" })).toHaveAttribute("href", "/tasks");
+  });
+
+  it("unifies due check-backs into Today's single primary CTA without duplicating them in the learning feed", () => {
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const dueRow = row({ id: "m-cb", concept: "Osmosis", repairedAt: past, retestDueAt: past });
+    ledger.mockReturnValue({ ranked: [dueRow], all: [dueRow], isPending: false });
+    renderHome();
+
+    const todayRegion = today();
+    expect(todayRegion.getByText("Check back on Osmosis")).toBeInTheDocument();
+    expect(todayRegion.getByText(/Why this recommendation:/)).toBeInTheDocument();
+    const primaryCta = todayRegion.getByRole("link", { name: /Start check-back/ });
+    expect(primaryCta).toHaveAttribute("href", "/check-back/m-cb");
+    expect(todayRegion.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your next best step" })).not.toBeInTheDocument();
+  });
+
+  it("passes Phase 4 recommended foundation difficulty from Today into Start session", async () => {
+    const repeated = row({ id: "m-rep", concept: "Osmosis", timesObserved: 2, reappearedCount: 1 });
+    ledger.mockReturnValue({ ranked: [repeated], all: [repeated], isPending: false });
+    renderHome();
+
+    expect(today().getByText(/Why this recommendation:/)).toBeInTheDocument();
+    await userEvent.setup().click(today().getByRole("button", { name: "Start session" }));
+    const at = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+    expect(at).toContain("mode=practice");
+    expect(at).toContain("difficulty=foundation");
   });
 });

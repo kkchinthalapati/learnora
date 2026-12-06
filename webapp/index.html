@@ -11,7 +11,22 @@
          above — the manifest itself still needs its own start_url/scope
          hardcoded to /app/ since it's a static file Vite doesn't process. -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#12161d" />
+    <!-- Two, so the browser's own chrome follows the appearance default,
+         which is "system" (lib/appearance.ts) exactly as landing.html does:
+         paper in a light setting, the ink-blue book at night. An explicit
+         mode picked in Settings still wins inside the page; this only keeps
+         the surrounding window from being the one dark strip on a light
+         screen. -->
+    <meta
+      name="theme-color"
+      content="#fafaf6"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#12161d"
+      media="(prefers-color-scheme: dark)"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

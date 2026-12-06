@@ -17,7 +17,8 @@
 import type { Folder, LearningEvent, Material, Quiz, QuizAttempt } from "../api/types";
 import { collectAttempts } from "./attempts";
 import { buildKnowledge, evidenceLine, type TopicKnowledge } from "./knowledgeModel";
-import { normaliseTopicKey } from "./topicKey";
+import type { Misconception } from "./misconceptions";
+import { normaliseTopicKey, resolveTopicKeyForConcept } from "./topicKey";
 import { parseStoredAnswers } from "../views/quiz/quizMeta";
 
 export type UnderstandingState = "slipping" | "learning" | "sofar" | "secure";
@@ -82,9 +83,10 @@ export function buildUnderstanding(input: {
   events: readonly LearningEvent[];
   materials: readonly Pick<Material, "id" | "folder_id">[];
   folders: readonly Pick<Folder, "id" | "name">[];
+  misconceptions?: readonly Misconception[];
   now?: Date;
 }): SubjectUnderstanding[] {
-  const { quizAttempts, quizzes, events, materials, folders, now = new Date() } = input;
+  const { quizAttempts, quizzes, events, materials, folders, misconceptions = [], now = new Date() } = input;
   const knowledge = buildKnowledge(collectAttempts(quizAttempts, events), now);
 
   /* Where each topic's answers came from, and how it was written. */
@@ -120,16 +122,46 @@ export function buildUnderstanding(input: {
     }
   }
 
+  const knowledgeCandidates = [...knowledge.keys()].map((key) => ({
+    key,
+    label: labels.get(key) ?? titleCase(key),
+  }));
+  const misconceptionsByKey = new Map<string, Misconception[]>();
+  for (const m of misconceptions) {
+    if (m.status === "resolved" && (m.reappearedCount ?? 0) === 0) continue;
+    const matched = resolveTopicKeyForConcept(m.concept, m.conceptKey, knowledgeCandidates);
+    if (!matched) continue;
+    const list = misconceptionsByKey.get(matched) ?? [];
+    list.push(m);
+    misconceptionsByKey.set(matched, list);
+  }
+
   const folderName = new Map(folders.map((f) => [f.id, f.name]));
   const bySubject = new Map<string | null, UnderstandingTopic[]>();
   for (const k of knowledge.values()) {
-    const state = understandingState(k);
+    let state = understandingState(k);
     if (!state) continue;
+    const topicMisconceptions = misconceptionsByKey.get(k.key) ?? [];
+    const active = topicMisconceptions.filter((m) => m.status !== "resolved");
+    const hasReappeared = topicMisconceptions.some((m) => (m.reappearedCount ?? 0) > 0);
+    const hasRepeated = active.some((m) => m.timesObserved >= 2);
+    if (hasReappeared || hasRepeated) {
+      if (state === "secure" || state === "sofar") state = "learning";
+    } else if (active.length > 0 && state === "secure") {
+      state = "sofar";
+    }
     const tally = votes.get(k.key);
     const top = tally ? [...tally.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] : undefined;
     /* A subject that has since been deleted is not a place to file it. */
     const subjectId = top && folderName.has(top) ? top : null;
     const list = bySubject.get(subjectId) ?? [];
+    const baseEvidence = k.rightItems === 0 ? "None right yet" : evidenceLine(k);
+    const evidence =
+      hasReappeared
+        ? `${baseEvidence} · mistake returned`
+        : active.length > 0
+          ? `${baseEvidence} · open misconception`
+          : baseEvidence;
     list.push({
       key: k.key,
       label: labels.get(k.key) ?? titleCase(k.key),
@@ -137,7 +169,7 @@ export function buildUnderstanding(input: {
       stateLabel: STATE_LABELS[state],
       /* Answered, but never right: "0 questions right over 0 days" is true
          and reads like a fault report. */
-      evidence: k.rightItems === 0 ? "None right yet" : evidenceLine(k),
+      evidence,
     });
     bySubject.set(subjectId, list);
   }

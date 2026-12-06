@@ -23,6 +23,7 @@ import type { Settings } from "../lib/settings";
 import { levelRules, studentStandard } from "../lib/studentLevel";
 
 export const MARK_REQUEST = "Mark the handwritten answer in the attached photo against the mark scheme in the app context.";
+export const MARK_TEXT_REQUEST = "Mark the student's typed answer in the app context against the mark scheme.";
 export const MARK_TEXT_REQUEST_PREFIX = "Mark this typed answer against the mark scheme in the app context.";
 
 /** How long the screen waits for a mark before saying so and pointing at the
@@ -44,20 +45,28 @@ export function buildMarkingContext(
   subject: string,
   level: string,
   specLine = "",
-  source: AnswerSource = "photo",
+  sourceOrAnswer: AnswerSource | string = "photo",
 ): string {
+  const isText = sourceOrAnswer !== "photo";
+  const inlineAnswer =
+    sourceOrAnswer !== "photo" && sourceOrAnswer !== "text" && sourceOrAnswer.trim().length > 0
+      ? sourceOrAnswer
+      : null;
   const intro =
-    source === "photo"
+    !isText
       ? "The attached photo is a student's own handwritten answer."
-      : "The student's own typed answer is in the request, between triple quotes.";
-  const reading =
-    source === "photo"
-      ? `- Read the handwriting first. If you cannot read enough of it to mark fairly, set "legible" to false, say in "unreadable" what you couldn't read, and leave "points" empty. Never guess at words you can't read.`
-      : `- The answer is typed, so "legible" is true unless it is empty or not an attempt at the question; then set it to false, say why in "unreadable", and leave "points" empty.`;
+      : inlineAnswer
+        ? "The student typed or pasted their own answer below."
+        : "The student's own typed answer is in the request, between triple quotes.";
+  const reading = !isText
+    ? `- Read the handwriting first. If you cannot read enough of it to mark fairly, set "legible" to false, say in "unreadable" what you couldn't read, and leave "points" empty. Never guess at words you can't read.`
+    : `- The answer is typed, so "legible" is true unless it is empty or not an attempt at the question; then set it to false, say why in "unreadable", and leave "points" empty.`;
   return `This screen is "Mark my answer". You are an exam marker. ${intro}
 
 SUBJECT: ${fenceUntrusted(subject)}
-${question.trim() ? `QUESTION (as the student typed it): """${fenceUntrusted(question)}"""\n` : ""}MARK SCHEME (the student pasted it from the paper they are practising; each point is numbered by the app):
+${question.trim() ? `QUESTION (as the student typed it): """${fenceUntrusted(question)}"""\n` : ""}${
+    inlineAnswer ? `STUDENT ANSWER: """${fenceUntrusted(inlineAnswer)}"""\n` : ""
+  }MARK SCHEME (the student pasted it from the paper they are practising; each point is numbered by the app):
 ${scheme.map((p, i) => `  [${i}] """${fenceUntrusted(p.text)}""" (${p.marks} mark${p.marks === 1 ? "" : "s"})`).join("\n")}
 
 ${levelRules(level, specLine)}

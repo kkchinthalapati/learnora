@@ -336,7 +336,7 @@ export function TutorChat() {
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_PX)}px`;
-  }, [input]);
+  }, [input, isOpen]);
 
   /* A prompt pushed in from outside (a dashboard chip, the command bar). */
   useEffect(() => {

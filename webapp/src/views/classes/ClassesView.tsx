@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/Button";
+import { ButtonLink } from "../../components/ButtonLink";
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
 import { SectionHeader } from "../../components/SectionHeader";
@@ -23,7 +24,11 @@ export function ClassesView() {
   if (!on) {
     return (
       <div className={styles.page}>
-        <EmptyState icon="users" title="Classes aren’t open yet" message="This is still being checked before anyone uses it." />
+        <EmptyState icon="users" title="Classes aren’t open yet" message="This is still being checked before anyone uses it.">
+          <ButtonLink to="/" variant="secondary">
+            Back to Home
+          </ButtonLink>
+        </EmptyState>
       </div>
     );
   }

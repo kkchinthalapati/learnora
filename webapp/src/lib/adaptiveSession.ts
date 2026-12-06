@@ -22,6 +22,7 @@
  * in a run on this device. */
 
 import type { Misconception } from "./misconceptions";
+import type { PracticeDifficulty } from "./adaptiveDifficulty";
 import { newSessionHref, type SessionMode } from "./sessionModes";
 import {
   daysBetween,
@@ -274,11 +275,16 @@ export function planSession(input: Omit<PickInput, "done">): Activity[] {
 }
 
 /** The Session that runs one activity, tagged with its run. */
-export function activityHref(activity: Activity, runId: string): string {
+export function activityHref(
+  activity: Activity,
+  runId: string,
+  difficulty?: PracticeDifficulty,
+): string {
   return newSessionHref(activity.mode, {
     topic: activity.topic,
     misconception: activity.misconceptionId,
     preset: activity.preset,
+    difficulty: difficulty && difficulty !== "standard" ? difficulty : undefined,
     run: runId,
   });
 }

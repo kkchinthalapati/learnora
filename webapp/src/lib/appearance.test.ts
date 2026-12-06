@@ -44,7 +44,7 @@ describe("readStoredAppearance", () => {
     Storage.set("learnora_font", "comic-sans");
     Storage.set("learnora_size", "xxl");
     const state = readStoredAppearance();
-    expect(state.mode).toBe("dark");
+    expect(state.mode).toBe("system");
     expect(state.font).toBe("jakarta");
     expect(state.size).toBe("md");
   });

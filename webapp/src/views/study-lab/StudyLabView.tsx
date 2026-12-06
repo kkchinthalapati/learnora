@@ -2,13 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useOptionalAuth } from "../../context/auth";
 import { clearPendingTopic, readPendingTopic } from "../../lib/pendingTopic";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { ListRow, ListRows } from "../../components/ListRow";
 import { PageHeader } from "../../components/PageHeader";
+import { SectionHeader } from "../../components/SectionHeader";
 import { Icon } from "../../components/Icon";
 import type { IconName } from "../../components/icons";
 import { useExams } from "../../hooks/useExams";
 import { useFlashcardsDueCount } from "../../hooks/useFlashcards";
 import { useFolders } from "../../hooks/useFolders";
+import { useLearnerFeed } from "../../hooks/useLearnerFeed";
 import { useMisconceptions } from "../../hooks/useMisconceptions";
+import { DIFFICULTY_LABELS, recommendDifficulty } from "../../lib/adaptiveDifficulty";
+import { checkBackHref } from "../../lib/checkBack";
+import { needsRepair, retestsDue } from "../../lib/mistakeLoop";
+import { resolveTopicKeyForConcept } from "../../lib/topicKey";
 import {
   activityHref,
   examContext,
@@ -80,7 +87,9 @@ const MODE_CARDS: ModeCard[] = [
    mode by hand is one link down, not the default. */
 export function StudyLabView() {
   const navigate = useNavigate();
+  const now = useMemo(() => new Date(), []);
   const { ranked, isPending } = useMisconceptions();
+  const { understanding, feed } = useLearnerFeed(now);
   const exams = useExams();
   const folders = useFolders();
   const due = useFlashcardsDueCount();
@@ -105,10 +114,16 @@ export function StudyLabView() {
   const activeTopic = topic.trim();
   const loading = isPending || exams.isPending || due.isPending;
   const exam = useMemo(() => examContext(exams.data, folders.data), [exams.data, folders.data]);
-  const focus = useMemo(
-    () => resolveFocus({ topic: activeTopic, ranked, exam }),
-    [activeTopic, ranked, exam],
-  );
+  const hasUpcomingExam = Boolean(exam && exam.daysUntil <= 28);
+  const focus = useMemo(() => {
+    const base = resolveFocus({ topic: activeTopic, ranked, exam });
+    if (base || activeTopic || !feed.nextBestAction?.topic) return base;
+    return {
+      topic: feed.nextBestAction.topic,
+      subject: feed.nextBestAction.subject ?? undefined,
+      misconceptionId: feed.nextBestAction.misconceptionId,
+    };
+  }, [activeTopic, ranked, exam, feed.nextBestAction]);
   const plan = useMemo(
     () =>
       focus
@@ -116,15 +131,38 @@ export function StudyLabView() {
         : [],
     [focus, ranked, due.data, exam],
   );
+  const focusUnderstanding = useMemo(() => {
+    if (!focus) return undefined;
+    const k = resolveTopicKeyForConcept(focus.topic, undefined, understanding);
+    return k ? understanding.find((u) => u.key === k) : undefined;
+  }, [focus, understanding]);
+  const difficultyRec = useMemo(
+    () =>
+      recommendDifficulty({
+        understanding: focusUnderstanding,
+        hasUpcomingExam,
+      }),
+    [focusUnderstanding, hasUpcomingExam],
+  );
 
   const start = () => {
     if (!focus || !plan[0]) return;
     const run = startRun(focus, plan[0]);
-    void navigate(activityHref(plan[0], run.id));
+    void navigate(activityHref(plan[0], run.id, difficultyRec.recommended));
   };
 
   const href = (mode: SessionMode, extra: { voice?: boolean; preset?: "traps" } = {}) =>
-    newSessionHref(mode, { topic: activeTopic || undefined, ...extra });
+    newSessionHref(mode, {
+      topic: activeTopic || undefined,
+      difficulty:
+        activeTopic &&
+        mode === "practice" &&
+        !extra.preset &&
+        difficultyRec.recommended !== "standard"
+          ? difficultyRec.recommended
+          : undefined,
+      ...extra,
+    });
 
   return (
     <div className={styles.view}>
@@ -168,6 +206,15 @@ export function StudyLabView() {
               <h2 id="lab-session" className={text.claim}>
                 {focus.topic}
               </h2>
+              {focusUnderstanding ? (
+                <p className={styles.caption}>
+                  Recommended level: {DIFFICULTY_LABELS[difficultyRec.recommended]} — {difficultyRec.reason}
+                </p>
+              ) : feed.nextBestAction?.topic?.toLowerCase() === focus.topic.toLowerCase() ? (
+                <p className={styles.caption}>
+                  Why this recommendation: {feed.nextBestAction.why}
+                </p>
+              ) : null}
             </div>
             <ol className={styles.steps}>
               {plan.map((activity) => (
@@ -241,11 +288,79 @@ export function StudyLabView() {
         </section>
       ) : null}
 
-      <p className={styles.footnote}>
-        Or take a saved quiz from the{" "}
-        <Link to="/library/quizzes">Library</Link>, or find the traps in past
-        papers with <Link to="/exam-detective">Exam Detective</Link>.
-      </p>
+      <section aria-labelledby="lab-tools">
+        <SectionHeader id="lab-tools" title="Revision & exam tools" />
+        <ListRows label="Revision and exam tools">
+          {(() => {
+            const dueChecks = retestsDue(ranked, new Date());
+            const nextCheck = dueChecks[0];
+            const weak = ranked.filter(needsRepair);
+            const topWeak = weak[0];
+            return (
+              <>
+                {nextCheck ? (
+                  <ListRow
+                    icon="check-circle"
+                    title={`Check back: ${nextCheck.concept}`}
+                    meta={`${nextCheck.subject ? `${nextCheck.subject} · ` : ""}1 new question to confirm your fix`}
+                    to={checkBackHref(nextCheck.id)}
+                  />
+                ) : null}
+                {topWeak ? (() => {
+                  const weakKey = resolveTopicKeyForConcept(topWeak.concept, topWeak.conceptKey, understanding);
+                  const weakU = weakKey ? understanding.find((u) => u.key === weakKey) : undefined;
+                  const weakDiff = recommendDifficulty({ understanding: weakU, hasUpcomingExam }).recommended;
+                  return (
+                    <ListRow
+                      icon="help-circle"
+                      title={`Target weak concept: ${topWeak.concept}`}
+                      meta={`${topWeak.subject ? `${topWeak.subject} · ` : ""}${weak.length} unresolved ${weak.length === 1 ? "concept" : "concepts"}`}
+                      to={newSessionHref("explain", {
+                        topic: topWeak.concept,
+                        difficulty: weakDiff !== "standard" ? weakDiff : undefined,
+                      })}
+                    />
+                  );
+                })() : null}
+              </>
+            );
+          })()}
+          <ListRow
+            icon="award"
+            title="Exam prep"
+            meta="Your exam dates, past-paper traps, and answer marking in one place"
+            to="/exam-prep"
+          />
+          <ListRow
+            icon="layers"
+            title="Daily 5-Minute Drill"
+            meta={
+              (due.data ?? 0) > 0
+                ? `${due.data} ${due.data === 1 ? "card" : "cards"} due across your lessons`
+                : "Spaced flashcard review across all your lessons"
+            }
+            to="/review/daily-drill"
+          />
+          <ListRow
+            icon="target"
+            title="Exam Detective"
+            meta="Spot the 7 recurring trap patterns in past-paper questions"
+            to="/exam-detective"
+          />
+          <ListRow
+            icon="file-text"
+            title="Mark my answer"
+            meta="Check a photographed or typed answer against a mark scheme"
+            to="/mark"
+          />
+          <ListRow
+            icon="book-open"
+            title="Saved quizzes"
+            meta="Take or review a quiz from your library"
+            to="/library/quizzes"
+          />
+        </ListRows>
+      </section>
     </div>
   );
 }

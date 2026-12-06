@@ -21,16 +21,18 @@ export function useAddTask() {
     mutationFn: ({
       text,
       dueDate,
+      misconceptionId,
     }: {
       text: string;
       dueDate?: string | null;
-    }) => tasksApi.add(text, dueDate ?? null),
+      misconceptionId?: string | null;
+    }) => tasksApi.add(text, dueDate ?? null, misconceptionId ?? null),
     /* Optimistic, like the toggle below. Offline, React Query pauses this
        mutation until the connection returns, so without a placeholder row the
        task a student just typed vanished from the list — and was then added
        twice when they typed it again. The temporary negative id is replaced
        by the real row on the refetch after it lands. */
-    onMutate: async ({ text, dueDate }) => {
+    onMutate: async ({ text, dueDate, misconceptionId }) => {
       await qc.cancelQueries({ queryKey: tasksKeys.all });
       const previous = qc.getQueryData<Task[]>(tasksKeys.all);
       const placeholder = {
@@ -38,6 +40,7 @@ export function useAddTask() {
         text,
         is_done: false,
         due_date: dueDate ?? null,
+        ...(misconceptionId ? { misconception_id: misconceptionId } : {}),
       } as Task;
       qc.setQueryData<Task[]>(tasksKeys.all, (old) => [...(old ?? []), placeholder]);
       return { previous };

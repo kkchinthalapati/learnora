@@ -393,6 +393,24 @@
   margin-bottom: var(--s-4);
 }
 
+/* The provider's mark, centred and the same size as the button's own text
+   line. A span, not the svg: the label is the button's accessible name, so
+   the mark itself is aria-hidden and this box only controls its size. */
+.oauthMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.oauthMark svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
 .orDivider {
   margin: 0;
   color: var(--text-muted);

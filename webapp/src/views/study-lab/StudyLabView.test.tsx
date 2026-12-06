@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { StudyLabView } from "./StudyLabView";
@@ -26,6 +26,19 @@ vi.mock("../../hooks/useFolders", () => ({
 }));
 vi.mock("../../hooks/useFlashcards", () => ({
   useFlashcardsDueCount: () => dueCount(),
+}));
+vi.mock("../../hooks/useQuizzes", () => ({
+  useQuizAttempts: () => ({ data: [], isPending: false }),
+  useQuizzes: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useLearningEvents", () => ({
+  useLearningEvents: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useMaterials", () => ({
+  useMaterials: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useTasks", () => ({
+  useTasks: () => ({ data: [], isPending: false }),
 }));
 
 function row(patch: Partial<Misconception> = {}): Misconception {
@@ -65,7 +78,9 @@ function renderLab(entry = "/study") {
 }
 
 const steps = () =>
-  screen.getAllByRole("listitem").map((li) => li.firstChild?.textContent);
+  within(screen.getAllByRole("list")[0])
+    .getAllByRole("listitem")
+    .map((li) => li.firstChild?.textContent);
 
 describe("StudyLabView", () => {
   beforeEach(() => {
@@ -122,7 +137,9 @@ describe("StudyLabView", () => {
     renderLab();
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
-    const probe = await screen.findByText(/^Session \?mode=practice&topic=Hydrolysis&misconception=m1&run=/);
+    const probe = await screen.findByText(
+      /^Session \?mode=practice&topic=Hydrolysis&misconception=m1&difficulty=foundation&run=/,
+    );
     const runId = new URLSearchParams(probe.textContent!.replace("Session ", "")).get("run")!;
     expect(loadRun(runId)).toMatchObject({
       focus: { topic: "Hydrolysis", misconceptionId: "m1" },
@@ -181,5 +198,56 @@ describe("StudyLabView", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Session done: 3 activities on Hydrolysis.",
     );
+  });
+
+  it("links to Daily Drill, Exam Detective, Mark my answer, and Saved quizzes", () => {
+    renderLab();
+    const tools = screen.getByRole("region", { name: "Revision & exam tools" });
+    expect(within(tools).getByRole("link", { name: /Exam prep/ })).toHaveAttribute("href", "/exam-prep");
+    expect(within(tools).getByRole("link", { name: /Daily 5-Minute Drill/ })).toHaveAttribute(
+      "href",
+      "/review/daily-drill",
+    );
+    expect(within(tools).getByRole("link", { name: /Exam Detective/ })).toHaveAttribute(
+      "href",
+      "/exam-detective",
+    );
+    expect(within(tools).getByRole("link", { name: /Mark my answer/ })).toHaveAttribute("href", "/mark");
+    expect(within(tools).getByRole("link", { name: /Saved quizzes/ })).toHaveAttribute(
+      "href",
+      "/library/quizzes",
+    );
+  });
+
+  it("surfaces due check-backs and unresolved weak concepts in Revision & exam tools", () => {
+    const pastDue = new Date(Date.now() - 86_400_000).toISOString();
+    ledger.mockReturnValue({
+      ranked: [
+        row({ id: "m-check", concept: "Osmosis", subject: "Biology", repairedAt: pastDue, retestDueAt: pastDue }),
+        row({ id: "m-weak", concept: "Hydrolysis", subject: "Chemistry", repairedAt: null, retestDueAt: null }),
+      ],
+      isPending: false,
+    });
+    renderLab();
+    const tools = screen.getByRole("region", { name: "Revision & exam tools" });
+    expect(within(tools).getByRole("link", { name: /Check back: Osmosis/ })).toHaveAttribute(
+      "href",
+      "/check-back/m-check",
+    );
+    expect(within(tools).getByRole("link", { name: /Target weak concept: Hydrolysis/ })).toHaveAttribute(
+      "href",
+      "/study/new?mode=explain&topic=Hydrolysis&difficulty=foundation",
+    );
+  });
+
+  it("propagates Phase 4 foundation difficulty for repeated/reappeared misconceptions", async () => {
+    const repeated = row({ id: "m-rep", concept: "Hydrolysis", timesObserved: 2, reappearedCount: 1 });
+    ledger.mockReturnValue({ all: [repeated], ranked: [repeated], isPending: false });
+    renderLab();
+
+    expect(screen.getByText(/Recommended level: Foundation/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const probe = await screen.findByText(/^Session /);
+    expect(probe.textContent).toContain("difficulty=foundation");
   });
 });

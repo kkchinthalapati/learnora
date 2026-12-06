@@ -164,4 +164,21 @@ describe("mark my answer", () => {
     expect(screen.getByText("Type or paste your answer.")).toBeInTheDocument();
     expect(markText).not.toHaveBeenCalled();
   });
+
+  it("offers to switch to type or paste when the image model is unavailable", async () => {
+    mark.mockRejectedValueOnce(
+      new AiError(
+        "Reading photos needs Learnora's image model, and it isn't available right now. Try again in a few minutes, or paste or type the text instead.",
+        { retryable: false, status: 422 },
+      ),
+    );
+    renderAt();
+    await fill();
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/image model/i);
+    await userEvent.click(screen.getByRole("button", { name: "Type or paste your answer instead" }));
+    expect(screen.getByLabelText("Your answer")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mark scheme")).toHaveValue(SCHEME_TEXT);
+  });
 });

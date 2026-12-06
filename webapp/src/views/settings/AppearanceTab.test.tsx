@@ -97,11 +97,14 @@ describe("AppearanceTab", () => {
   it("applies a mode change to the body immediately", async () => {
     const user = userEvent.setup();
     await renderTab();
-    expect(document.body.classList.contains("dark-theme")).toBe(true);
-
-    await user.click(screen.getByRole("button", { name: /Light mode/ }));
-
+    /* Nothing stored: the default is "system" (lib/appearance.ts), so the
+       body follows prefers-color-scheme — which jsdom reports as light —
+       rather than starting dark. */
     expect(document.body.classList.contains("dark-theme")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: /Dark mode/ }));
+
+    expect(document.body.classList.contains("dark-theme")).toBe(true);
   });
 
   it("applies a preset to the body and renames the live preview badge", async () => {

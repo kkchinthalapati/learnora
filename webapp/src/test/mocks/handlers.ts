@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { SUPABASE_URL } from "../../lib/supabase";
+import { SUPABASE_URL } from "../../lib/supabaseUrl";
 
 const rest = (path: string) => `${SUPABASE_URL}/rest/v1/${path}`;
 /* The friends feature reaches Postgres functions rather than tables, so its

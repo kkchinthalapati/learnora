@@ -10,6 +10,7 @@ import {
   logSession,
   toggleTask,
   countQueuedReviews,
+  probeConnectivity,
   OfflineStorageError,
   OfflineUndoError,
   undoSrsReview,
@@ -414,6 +415,24 @@ describe("offlineSync", () => {
         submitSrsReview({ cardId: "c-9", nextReviewDate: "2026-10-01T00:00:00.000Z", interval: 1, ease: 2.5 }),
       ).rejects.toBeInstanceOf(OfflineStorageError);
       setItem.mockRestore();
+    });
+
+    it("flushes queued reviews when forced or when reachability probe succeeds despite navigator.onLine === false", async () => {
+      Object.defineProperty(navigator, "onLine", { value: false, writable: true, configurable: true });
+      vi.mocked(flashcardsApi.updateReview).mockResolvedValue(undefined as never);
+      enqueueOfflineAction("submitSrsReview", review("2026-09-29T10:00:00.000Z", 2));
+
+      const skipped = await flushOfflineQueue();
+      expect(skipped.remaining).toBe(1);
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("ok", { status: 200 }),
+      );
+      expect(await probeConnectivity()).toBe(true);
+      const flushed = await flushOfflineQueue();
+      expect(flushed.processed).toBe(1);
+      expect(flushed.remaining).toBe(0);
+      fetchSpy.mockRestore();
     });
   });
 });

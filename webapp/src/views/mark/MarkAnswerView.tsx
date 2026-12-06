@@ -39,7 +39,7 @@ const SOURCE_TABS = [
 type Phase =
   | { kind: "idle" }
   | { kind: "marking" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; offerTextFallback?: boolean }
   | { kind: "done"; marking: Marking; filed: number };
 
 export function MarkAnswerView() {
@@ -52,14 +52,15 @@ export function MarkAnswerView() {
   const [question, setQuestion] = useState("");
   const [schemeText, setSchemeText] = useState("");
   const [source, setSource] = useState<Source>("photo");
-  const [answerText, setAnswerText] = useState("");
   const tabIds = useTabIds();
   const [photo, setPhoto] = useState<File | null>(null);
+  const [answerText, setAnswerText] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [nudge, setNudge] = useState("");
   const abort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const textInput = useRef<HTMLTextAreaElement>(null);
 
   const scheme = useMemo(() => parseMarkScheme(schemeText), [schemeText]);
   const total = schemeTotal(scheme);
@@ -103,14 +104,26 @@ export function MarkAnswerView() {
       setPhase({ kind: "done", marking, filed: candidates.length });
     } catch (err) {
       if (controller.signal.aborted) return;
+      const isVisionUnavailable =
+        source === "photo" &&
+        err instanceof AiError &&
+        /image model|paste or type|type or paste|photo reading/i.test(err.message);
       setPhase({
         kind: "error",
         message:
           err instanceof StudyImageError || (err instanceof AiError && !err.retryable)
             ? err.message
             : "The marker didn’t answer. That’s on our side, not yours.",
+        offerTextFallback: isVisionUnavailable,
       });
     }
+  }
+
+  function switchToText() {
+    setSource("text");
+    setPhase({ kind: "idle" });
+    setNudge("");
+    queueMicrotask(() => textInput.current?.focus());
   }
 
   function another() {
@@ -132,7 +145,16 @@ export function MarkAnswerView() {
         <Result marking={phase.marking} filed={phase.filed} onAnother={another} />
       ) : (
         <form className={styles.form} onSubmit={submit}>
-          <Tabs items={SOURCE_TABS} value={source} onChange={setSource} label="How to give your answer" idBase={tabIds} />
+          <Tabs
+            items={SOURCE_TABS}
+            value={source}
+            onChange={(next) => {
+              setSource(next);
+              setNudge("");
+            }}
+            label="How to give your answer"
+            idBase={tabIds}
+          />
           <TabPanel idBase={tabIds} value={source}>
             {source === "photo" ? (
               <div className={styles.field}>
@@ -156,6 +178,7 @@ export function MarkAnswerView() {
                   Your answer
                 </label>
                 <textarea
+                  ref={textInput}
                   id="mark-answer-text"
                   className={styles.text}
                   rows={6}
@@ -218,9 +241,18 @@ export function MarkAnswerView() {
           </div>
 
           {phase.kind === "error" ? (
-            <p className={styles.error} role="alert">
-              {phase.message}
-            </p>
+            <div className={styles.stack}>
+              <p className={styles.error} role="alert">
+                {phase.message}
+              </p>
+              {phase.offerTextFallback ? (
+                <div className={styles.errorActions}>
+                  <Button type="button" variant="secondary" onClick={switchToText}>
+                    Type or paste your answer instead
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : null}
           <p className={styles.hint} role="status">
             {nudge}

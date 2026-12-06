@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   flushMaterialProcessing,
   setMaterialProcessing,
+  touchMaterialProcessing,
   deriveMaterialStatus,
+  isMaterialActivelyProcessing,
+  PROCESSING_STALE_MS,
 } from "./materialProcessing";
 import type { Material } from "../api/types";
 
@@ -83,17 +86,62 @@ describe("material status sync", () => {
   });
 
   it("keeps a newer in-progress retry over an old completed row", () => {
+    const now = Date.now();
     const material = {
       id: "phone",
       processing_status: "done",
-      processing_updated_at: new Date(1000).toISOString(),
+      processing_updated_at: new Date(now - 5000).toISOString(),
     } as Material;
     expect(
-      deriveMaterialStatus(material, 1, {
-        materialId: "phone",
-        status: "processing",
-        updatedAt: 2000,
-      }).status,
+      deriveMaterialStatus(
+        material,
+        1,
+        {
+          materialId: "phone",
+          status: "processing",
+          updatedAt: now - 1000,
+        },
+        now,
+      ).status,
     ).toBe("processing");
+  });
+
+  it("marks a pending material older than 10 minutes as failed instead of stuck forever", () => {
+    const now = Date.now();
+    const staleMaterial = {
+      id: "stuck-lecture",
+      processing_status: "pending",
+      processing_updated_at: new Date(now - PROCESSING_STALE_MS - 10_000).toISOString(),
+      created_at: new Date(now - 21 * 86_400_000).toISOString(),
+    } as Material;
+
+    const derived = deriveMaterialStatus(staleMaterial, 0, null, now);
+    expect(derived.status).toBe("failed");
+    expect(derived.error).toMatch(/didn't finish/i);
+    expect(isMaterialActivelyProcessing(staleMaterial, now)).toBe(false);
+  });
+
+  it("keeps a legitimate long-running job in processing when touchMaterialProcessing heartbeats", () => {
+    const t0 = Date.now() - PROCESSING_STALE_MS - 60_000;
+    const now = Date.now();
+    update.mockReturnValue({ eq: () => Promise.resolve({ error: null }) });
+    setMaterialProcessing({
+      materialId: "long-pdf",
+      status: "processing",
+      updatedAt: t0,
+    });
+    touchMaterialProcessing("long-pdf", now - 5_000);
+    const derived = deriveMaterialStatus(
+      {
+        id: "long-pdf",
+        processing_status: "pending",
+        processing_updated_at: new Date(t0).toISOString(),
+        created_at: new Date(t0).toISOString(),
+      } as Material,
+      0,
+      undefined,
+      now,
+    );
+    expect(derived.status).toBe("processing");
   });
 });

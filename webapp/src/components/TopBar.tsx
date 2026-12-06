@@ -14,13 +14,13 @@ import { pausedStudySession } from "../lib/continuity";
 import { topDestinationForPath, type TopDestination } from "../lib/sectionLabel";
 import styles from "./TopBar.module.css";
 
-/* The one navigation in the app (DESIGN.md rule 0.2): Home · Subjects ·
- * Plan · Exam Prep · Progress, then search, Ask, the focus timer and the profile menu. It
+/* The one navigation in the app: Home · Subjects · Practice · Plan ·
+ * Progress, then search, Ask, the focus timer and the profile menu. It
  * replaced a five-item sidebar whose Plan and Progress rows opened a second
  * list of links underneath — two levels of navigation for one app.
  *
  * Everything the sidebar carried is still here: the due-cards count (on
- * Subjects), the paused-session card (a Resume chip), study room and
+ * Practice), the paused-session card (a Resume chip), study room and
  * friends with the request count, settings and sign out (profile menu). */
 
 const IS_MAC =
@@ -36,8 +36,8 @@ export const TOP_DESTINATIONS: ReadonlyArray<{
 }> = [
   { to: "/", label: "Home", icon: "dashboard", destination: "home" },
   { to: "/subjects", label: "Subjects", icon: "layers", destination: "subjects" },
+  { to: "/study", label: "Practice", icon: "target", destination: "practice" },
   { to: "/plan", label: "Plan", icon: "calendar", destination: "plan" },
-  { to: "/exam-prep", label: "Exam Prep", icon: "target", destination: "exam_prep" },
   { to: "/analytics", label: "Progress", icon: "activity", destination: "progress" },
 ];
 
@@ -89,7 +89,7 @@ export function TopBar() {
                 aria-current={exact ? "page" : active ? "true" : undefined}
               >
                 {item.label}
-                {item.destination === "subjects" && dueCount > 0 ? (
+                {item.destination === "practice" && dueCount > 0 ? (
                   <span className={styles.badge}>
                     {dueCount}
                     <span className={styles.srOnly}> cards due</span>
@@ -243,8 +243,8 @@ function ProfileMenu({
             <span className={styles.menuName}>{name || "Your account"}</span>
             {email ? <span className={styles.menuEmail}>{email}</span> : null}
           </div>
-          {/* Library holds every card set, quiz and notebook; Plan and Exam
-              Prep are in the main navigation now. */}
+          {/* Library holds every card set, quiz and notebook; Plan is in the
+              main navigation, and Exam Prep is linked from Practice. */}
           <Link role="menuitem" to="/library" className={styles.menuItem}>
             <Icon name="book-open" size={16} />
             Library

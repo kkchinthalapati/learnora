@@ -149,7 +149,7 @@ async function resolveTopic(
 export async function bankPracticeFor(
   label: string,
   count: number,
-  { minScore = 1 }: { minScore?: number } = {},
+  { minScore = 1, excludeHigherTiers = false }: { minScore?: number; excludeHigherTiers?: boolean } = {},
 ): Promise<QuizQuestion[] | null> {
   const resolved = await resolveTopic(label, minScore);
   if (!resolved) return null;
@@ -158,7 +158,10 @@ export async function bankPracticeFor(
     .filter((t) => t.unit === topic.unit && t.ref !== topic.ref && (!tier || topicInTier(t, tier)))
     .map((t) => t.ref);
   const order = [topic.ref, ...siblings];
-  const rows = await fetchBankQuestions(spec, order, tier);
+  const rawRows = await fetchBankQuestions(spec, order, tier);
+  const rows = excludeHigherTiers
+    ? rawRows.filter((r) => r.tier !== "Higher" && r.tier !== "HL")
+    : rawRows;
   /* The topic's own questions take every slot they can fill. */
   const own = pickPractice(rows.filter((r) => r.topic_ref === topic.ref), [topic.ref], count);
   const rest = pickPractice(rows.filter((r) => r.topic_ref !== topic.ref), siblings, count - own.length);
