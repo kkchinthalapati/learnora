@@ -336,12 +336,23 @@ export function TasksView() {
                       <button
                         type="button"
                         className={styles.pillBtn}
+                        disabled={addTask.isPending}
                         onClick={() =>
-                          addTask.mutate({
-                            text: `Check back: ${m.concept}`,
-                            dueDate: dueIso,
-                            misconceptionId: m.id,
-                          })
+                          addTask.mutate(
+                            {
+                              text: `Check back: ${m.concept}`,
+                              dueDate: dueIso,
+                              misconceptionId: m.id,
+                            },
+                            {
+                              onError: (err) => {
+                                showToast(
+                                  err instanceof Error ? err.message : "Could not add task.",
+                                  { error: true },
+                                );
+                              },
+                            },
+                          )
                         }
                       >
                         Add to tasks

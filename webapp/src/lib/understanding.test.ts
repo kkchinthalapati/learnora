@@ -196,4 +196,40 @@ describe("buildUnderstanding", () => {
     /* Answered only wrong so far: said plainly, not as "0 questions right". */
     expect(diffusion?.evidence).toBe("None right yet");
   });
+
+  it("downgrades an otherwise secure topic when a misconception is active or reappeared", () => {
+    const rightOften = [0, 1, 2, 3].map((i) =>
+      attempt(`s${i}`, "q-bio", 10 - i * 2, [answer("Conservation of mass", true, `c${i}`)]),
+    );
+    const out = buildUnderstanding({
+      quizAttempts: rightOften,
+      quizzes,
+      events: [],
+      materials,
+      folders,
+      misconceptions: [
+        {
+          id: "m1",
+          subject: "Biology",
+          concept: "the mass conservation",
+          conceptKey: "conservation mass",
+          summary: "Thinks gas escapes",
+          status: "open",
+          severity: "moderate",
+          originTool: "quiz",
+          timesObserved: 2,
+          timesCorrected: 0,
+          firstSeenAt: day(5),
+          lastSeenAt: day(1),
+          resolvedAt: null,
+          reappearedCount: 1,
+        },
+      ],
+      now: NOW,
+    });
+    const topic = out[0].topics[0];
+    expect(topic.state).toBe("learning");
+    expect(topic.stateLabel).toBe("Still learning");
+    expect(topic.evidence).toContain("mistake returned");
+  });
 });

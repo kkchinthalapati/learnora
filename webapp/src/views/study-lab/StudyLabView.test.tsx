@@ -27,6 +27,19 @@ vi.mock("../../hooks/useFolders", () => ({
 vi.mock("../../hooks/useFlashcards", () => ({
   useFlashcardsDueCount: () => dueCount(),
 }));
+vi.mock("../../hooks/useQuizzes", () => ({
+  useQuizAttempts: () => ({ data: [], isPending: false }),
+  useQuizzes: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useLearningEvents", () => ({
+  useLearningEvents: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useMaterials", () => ({
+  useMaterials: () => ({ data: [], isPending: false }),
+}));
+vi.mock("../../hooks/useTasks", () => ({
+  useTasks: () => ({ data: [], isPending: false }),
+}));
 
 function row(patch: Partial<Misconception> = {}): Misconception {
   return {
@@ -124,7 +137,9 @@ describe("StudyLabView", () => {
     renderLab();
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
-    const probe = await screen.findByText(/^Session \?mode=practice&topic=Hydrolysis&misconception=m1&run=/);
+    const probe = await screen.findByText(
+      /^Session \?mode=practice&topic=Hydrolysis&misconception=m1&difficulty=foundation&run=/,
+    );
     const runId = new URLSearchParams(probe.textContent!.replace("Session ", "")).get("run")!;
     expect(loadRun(runId)).toMatchObject({
       focus: { topic: "Hydrolysis", misconceptionId: "m1" },
@@ -188,6 +203,7 @@ describe("StudyLabView", () => {
   it("links to Daily Drill, Exam Detective, Mark my answer, and Saved quizzes", () => {
     renderLab();
     const tools = screen.getByRole("region", { name: "Revision & exam tools" });
+    expect(within(tools).getByRole("link", { name: /Exam prep/ })).toHaveAttribute("href", "/exam-prep");
     expect(within(tools).getByRole("link", { name: /Daily 5-Minute Drill/ })).toHaveAttribute(
       "href",
       "/review/daily-drill",
@@ -220,7 +236,18 @@ describe("StudyLabView", () => {
     );
     expect(within(tools).getByRole("link", { name: /Target weak concept: Hydrolysis/ })).toHaveAttribute(
       "href",
-      "/study/new?mode=explain&topic=Hydrolysis",
+      "/study/new?mode=explain&topic=Hydrolysis&difficulty=foundation",
     );
+  });
+
+  it("propagates Phase 4 foundation difficulty for repeated/reappeared misconceptions", async () => {
+    const repeated = row({ id: "m-rep", concept: "Hydrolysis", timesObserved: 2, reappearedCount: 1 });
+    ledger.mockReturnValue({ all: [repeated], ranked: [repeated], isPending: false });
+    renderLab();
+
+    expect(screen.getByText(/Recommended level: Foundation/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const probe = await screen.findByText(/^Session /);
+    expect(probe.textContent).toContain("difficulty=foundation");
   });
 });

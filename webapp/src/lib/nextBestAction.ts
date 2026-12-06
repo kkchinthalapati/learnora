@@ -195,8 +195,9 @@ export function buildLearningFeed(input: {
   const attentionCandidates = understanding
     .filter(
       (u) =>
-        u.state === "not_yet_understood" ||
-        (u.state === "partially_understood" && u.hasActiveMisconception),
+        !u.dueCheckBackId &&
+        (u.state === "not_yet_understood" ||
+          (u.state === "partially_understood" && u.hasActiveMisconception)),
     )
     .sort((a, b) => {
       if (b.reappearedMisconceptions !== a.reappearedMisconceptions) {

@@ -28,6 +28,8 @@ import {
   resolveFocus,
   startRun,
 } from "../../lib/adaptiveSession";
+import { DIFFICULTY_LABELS, recommendDifficulty } from "../../lib/adaptiveDifficulty";
+import { resolveTopicKeyForConcept } from "../../lib/topicKey";
 import { activePairs, loadPairState, nextDuePair, tellApartHref } from "../../lib/confusionPairs";
 import { localDateStr } from "../../lib/date";
 import { homeGreeting } from "../../lib/greeting";
@@ -65,7 +67,7 @@ export function HomeView() {
   const due = useFlashcardsDueCount();
   const dueCount = due.data ?? 0;
   const { ranked: misconceptions, all: ledger, isPending: ledgerPending } = useMisconceptions();
-  const { feed, isPending: feedPending } = useLearnerFeed(now);
+  const { understanding, feed, isPending: feedPending } = useLearnerFeed(now);
   const exams = useExams();
   const tasks = useTasks();
 
@@ -90,29 +92,54 @@ export function HomeView() {
   /* What is due from the ledger: check-backs, repairs waiting to be read,
      and a pair of ideas due a side-by-side sort (one at a time). */
   const loop = isLoopSupported();
+  const dueCheckBackRows = useMemo(
+    () => (loop ? retestsDue(misconceptions, now) : []),
+    [loop, misconceptions, now],
+  );
+  const dueCheckBackIds = useMemo(
+    () => new Set(dueCheckBackRows.map((m) => m.id)),
+    [dueCheckBackRows],
+  );
   const dueIdeas = useMemo(() => {
     if (!loop) return 0;
-    const retests = retestsDue(misconceptions, now).length;
+    const retests = dueCheckBackRows.length;
     const repairs = misconceptions.filter((m) => needsRepair(m) && (m.repairText || m.catalogueId)).length;
     return retests + repairs;
-  }, [loop, misconceptions, now]);
+  }, [loop, dueCheckBackRows, misconceptions]);
   const duePair = useMemo(
     () => nextDuePair(activePairs(ledger), loadPairState(), now),
     [ledger, now],
   );
   const showRows = dueCount > 0 || dueIdeas > 0 || duePair !== null;
 
-  /* The adaptive session, exactly as /study would start it. */
+  /* The adaptive session, aligned with Phase 4 understanding & difficulty. */
   const exam = useMemo(() => examContext(exams.data, folders.data), [exams.data, folders.data]);
   const focus = useMemo(() => resolveFocus({ ranked: misconceptions, exam }), [misconceptions, exam]);
   const plan = useMemo(
     () => (focus ? planSession({ focus, ranked: misconceptions, dueCards: dueCount, exam }) : []),
     [focus, misconceptions, dueCount, exam],
   );
+  const focusDifficulty = useMemo(() => {
+    if (!focus) return undefined;
+    if (
+      feed.nextBestAction?.difficulty &&
+      feed.nextBestAction.topic &&
+      feed.nextBestAction.topic.toLowerCase() === focus.topic.toLowerCase()
+    ) {
+      return feed.nextBestAction.difficulty;
+    }
+    const uKey = resolveTopicKeyForConcept(focus.topic, undefined, understanding);
+    const u = uKey ? understanding.find((t) => t.key === uKey) : undefined;
+    if (!u) return undefined;
+    return recommendDifficulty({
+      understanding: u,
+      hasUpcomingExam: Boolean(exam && exam.daysUntil <= 28),
+    }).recommended;
+  }, [focus, feed.nextBestAction, understanding, exam]);
   const startSession = () => {
     if (!focus || !plan[0]) return;
     const run = startRun(focus, plan[0]);
-    void navigate(activityHref(plan[0], run.id));
+    void navigate(activityHref(plan[0], run.id, focusDifficulty));
   };
 
   const allLessons = useMemo(() => materials.data ?? [], [materials.data]);
@@ -213,27 +240,47 @@ export function HomeView() {
           <div aria-busy="true">
             <Skeleton height={28} width="70%" label="Loading today" />
           </div>
-        ) : (
-          <div className={styles.today}>
-            <p className={styles.todayMessage}>{view.message}</p>
-            <div className={styles.todayActions}>
-              {view.action?.kind === "session" ? (
-                <Button variant="primary" onClick={startSession}>
-                  {view.action.label}
-                </Button>
-              ) : view.action?.kind === "link" ? (
-                <ButtonLink variant="primary" to={view.action.to}>
-                  {view.action.label}
-                </ButtonLink>
+        ) : (() => {
+          const nba = feed.hasEnoughData ? feed.nextBestAction : null;
+          const checkBackFirst = nba?.kind === "complete_check_back";
+          const useNbaAsPrimary =
+            Boolean(nba) && (checkBackFirst || view.action === null);
+          const whyLine = nba?.why ?? null;
+          return (
+            <div className={styles.today}>
+              <p className={styles.todayMessage}>
+                {checkBackFirst && nba ? nba.title : view.message}
+              </p>
+              {whyLine ? (
+                <p className={styles.sub}>Why this recommendation: {whyLine}</p>
               ) : null}
-              {view.state !== "first" ? (
-                <Link to="/study" className={styles.quietLink}>
-                  {view.action?.kind === "session" ? "See the session first" : "Plan a study session"}
-                </Link>
-              ) : null}
+              <div className={styles.todayActions}>
+                {useNbaAsPrimary && nba ? (
+                  <ButtonLink variant="primary" to={nba.href}>
+                    {checkBackFirst
+                      ? `Start check-back (${nba.estimatedMinutes} min)`
+                      : `Start (${nba.estimatedMinutes} min)`}
+                  </ButtonLink>
+                ) : view.action?.kind === "session" ? (
+                  <Button variant="primary" onClick={startSession}>
+                    {view.action.label}
+                  </Button>
+                ) : view.action?.kind === "link" ? (
+                  <ButtonLink variant="primary" to={view.action.to}>
+                    {view.action.label}
+                  </ButtonLink>
+                ) : null}
+                {view.state !== "first" ? (
+                  <Link to="/study" className={styles.quietLink}>
+                    {view.action?.kind === "session" && !useNbaAsPrimary
+                      ? "See the session first"
+                      : "Plan a study session"}
+                  </Link>
+                ) : null}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
         {showRows ? (
           <>
             {dueCount > 0 ? (
@@ -265,76 +312,93 @@ export function HomeView() {
         ) : null}
       </section>
 
-      {!feedPending && feed.hasEnoughData && feed.nextBestAction ? (
-        <section className={styles.section} aria-labelledby="home-next-best">
-          <SectionHeader id="home-next-best" title="Your next best step" />
-          <div className={styles.today}>
-            <p className={styles.todayMessage}>
-              <strong>{feed.nextBestAction.title}</strong>
-            </p>
-            <p className={styles.sub}>
-              Why this recommendation: {feed.nextBestAction.why}
-            </p>
-            <div className={styles.todayActions}>
-              <ButtonLink variant="primary" to={feed.nextBestAction.href}>
-                Start ({feed.nextBestAction.estimatedMinutes} min)
-              </ButtonLink>
-            </div>
+      {feedPending && !todayLoading ? (
+        <section className={styles.section} aria-label="Personalised learning feed">
+          <div aria-busy="true">
+            <Skeleton height={24} width="45%" label="Loading personalised recommendations" />
           </div>
-          {feed.needsAttention.length > 0 ? (
-            <ListRows label="Needs attention">
-              {feed.needsAttention.map((item) => (
-                <ListRow
-                  key={`att-${item.key}`}
-                  icon="alert-circle"
-                  title={item.label}
-                  meta={item.why}
-                  to={item.href}
-                />
-              ))}
-            </ListRows>
-          ) : null}
-          {feed.dueForRevision.length > 0 ? (
-            <ListRows label="Due for revision">
-              {feed.dueForRevision.map((item) => (
-                <ListRow
-                  key={`rev-${item.key}`}
-                  icon="clock"
-                  title={item.label}
-                  meta={item.why}
-                  to={item.href}
-                />
-              ))}
-            </ListRows>
-          ) : null}
-          {feed.readyForChallenge.length > 0 ? (
-            <ListRows label="Ready for a challenge">
-              {feed.readyForChallenge.map((item) => (
-                <ListRow
-                  key={`chal-${item.key}`}
-                  icon="target"
-                  title={item.label}
-                  meta={item.why}
-                  to={item.href}
-                />
-              ))}
-            </ListRows>
-          ) : null}
-          {feed.recentImprovement.length > 0 ? (
-            <ListRows label="Recent improvement">
-              {feed.recentImprovement.map((item) => (
-                <ListRow
-                  key={`imp-${item.key}`}
-                  icon="activity"
-                  title={item.label}
-                  meta={item.why}
-                  to={item.href}
-                />
-              ))}
-            </ListRows>
-          ) : null}
         </section>
-      ) : null}
+      ) : !feedPending && feed.hasEnoughData ? (() => {
+        /* MistakeLoopSection inside Today already renders inline retests for
+           due check-backs; exclude duplicates from Due for revision here. */
+        const revisionItems = loop
+          ? feed.dueForRevision.filter(
+              (item) => !item.misconceptionId || !dueCheckBackIds.has(item.misconceptionId),
+            )
+          : feed.dueForRevision;
+        const hasFeedLists =
+          feed.needsAttention.length > 0 ||
+          revisionItems.length > 0 ||
+          feed.readyForChallenge.length > 0 ||
+          feed.recentImprovement.length > 0;
+        if (!hasFeedLists) return null;
+        const itemMeta = (item: (typeof feed.needsAttention)[number]) => {
+          const extras = [
+            item.difficulty && item.difficulty !== "standard"
+              ? DIFFICULTY_LABELS[item.difficulty]
+              : null,
+            item.hasOpenTask ? "In your tasks" : null,
+          ].filter(Boolean);
+          return extras.length ? `${item.why} · ${extras.join(" · ")}` : item.why;
+        };
+        return (
+          <section className={styles.section} aria-labelledby="home-next-best">
+            <SectionHeader id="home-next-best" title="Your learning feed" />
+            {feed.needsAttention.length > 0 ? (
+              <ListRows label="Needs attention">
+                {feed.needsAttention.map((item) => (
+                  <ListRow
+                    key={`att-${item.key}`}
+                    icon="alert-circle"
+                    title={item.label}
+                    meta={itemMeta(item)}
+                    to={item.href}
+                  />
+                ))}
+              </ListRows>
+            ) : null}
+            {revisionItems.length > 0 ? (
+              <ListRows label="Due for revision">
+                {revisionItems.map((item) => (
+                  <ListRow
+                    key={`rev-${item.key}`}
+                    icon="clock"
+                    title={item.label}
+                    meta={itemMeta(item)}
+                    to={item.href}
+                  />
+                ))}
+              </ListRows>
+            ) : null}
+            {feed.readyForChallenge.length > 0 ? (
+              <ListRows label="Ready for a challenge">
+                {feed.readyForChallenge.map((item) => (
+                  <ListRow
+                    key={`chal-${item.key}`}
+                    icon="target"
+                    title={item.label}
+                    meta={itemMeta(item)}
+                    to={item.href}
+                  />
+                ))}
+              </ListRows>
+            ) : null}
+            {feed.recentImprovement.length > 0 ? (
+              <ListRows label="Recent improvement">
+                {feed.recentImprovement.map((item) => (
+                  <ListRow
+                    key={`imp-${item.key}`}
+                    icon="activity"
+                    title={item.label}
+                    meta={itemMeta(item)}
+                    to={item.href}
+                  />
+                ))}
+              </ListRows>
+            ) : null}
+          </section>
+        );
+      })() : null}
 
       {upcomingTasks.length > 0 ? (
         <section className={styles.section} aria-labelledby="home-tasks">

@@ -16,6 +16,7 @@ vi.mock("../../hooks/useQuizzes", () => ({
 vi.mock("../../hooks/useLearningEvents", () => ({ useLearningEvents: () => state.events }));
 vi.mock("../../hooks/useMaterials", () => ({ useMaterials: () => ({ data: [], isPending: false }) }));
 vi.mock("../../hooks/useFolders", () => ({ useFolders: () => ({ data: [], isPending: false }) }));
+vi.mock("../../hooks/useMisconceptions", () => ({ useMisconceptions: () => ({ all: [], ranked: [], isPending: false }) }));
 /* The fold has its own tests (lib/understanding.test.ts). */
 vi.mock("../../lib/understanding", async (orig) => ({
   ...(await orig<typeof import("../../lib/understanding")>()),

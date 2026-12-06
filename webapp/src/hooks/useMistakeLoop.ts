@@ -1,11 +1,13 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { tasksApi } from "../api/tasks";
 import { recordLoopObservation } from "../lib/offlineSync";
 import { needsRepair, retestDueAt } from "../lib/mistakeLoop";
 import { armFor, experimentTag, RETEST_DELAY, RETEST_DELAY_DAYS } from "../lib/experiments";
 import { observationKey, questionKey } from "../lib/questionKey";
 import type { Misconception, MisconceptionTool } from "../lib/misconceptions";
 import { misconceptionsKeys } from "./useMisconceptions";
+import { tasksKeys } from "./useTasks";
 
 /* The two writes of the repair loop that happen on a ledger row the student
  * is looking at: the repair being shown, and a retest being answered. Both
@@ -56,7 +58,11 @@ export function useRecordRetest() {
         idempotencyKey: observationKey("retest", row.id, qk),
         detail: correct ? `Retest passed: "${question}"` : `Retest missed: "${question}"`,
       })
-        .then((r) => {
+        .then(async (r) => {
+          if (correct) {
+            await tasksApi.completeByMisconception(row.id).catch(() => undefined);
+            void qc.invalidateQueries({ queryKey: tasksKeys.all });
+          }
           void qc.invalidateQueries({ queryKey: misconceptionsKeys.all });
           return r;
         })

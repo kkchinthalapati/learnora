@@ -7,6 +7,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { useFolders } from "../../hooks/useFolders";
 import { useLearningEvents } from "../../hooks/useLearningEvents";
 import { useMaterials } from "../../hooks/useMaterials";
+import { useMisconceptions } from "../../hooks/useMisconceptions";
 import { useQuizAttempts, useQuizzes } from "../../hooks/useQuizzes";
 import { newSessionHref, type SessionMode } from "../../lib/sessionModes";
 import { buildUnderstanding, type UnderstandingState } from "../../lib/understanding";
@@ -31,6 +32,7 @@ export function UnderstandingPanel() {
   const events = useLearningEvents();
   const materials = useMaterials();
   const folders = useFolders();
+  const { all: misconceptions } = useMisconceptions();
 
   const subjects = useMemo(
     () =>
@@ -40,8 +42,9 @@ export function UnderstandingPanel() {
         events: events.data ?? [],
         materials: materials.data ?? [],
         folders: folders.data ?? [],
+        misconceptions,
       }),
-    [attempts.data, quizzes.data, events.data, materials.data, folders.data],
+    [attempts.data, quizzes.data, events.data, materials.data, folders.data, misconceptions],
   );
 
   if (attempts.isPending || events.isPending || quizzes.isPending || folders.isPending) {

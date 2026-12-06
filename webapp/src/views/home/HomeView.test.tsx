@@ -266,4 +266,31 @@ describe("HomeView", () => {
     expect(within(region).queryByText("Already finished")).not.toBeInTheDocument();
     expect(within(region).getByRole("link", { name: "All tasks" })).toHaveAttribute("href", "/tasks");
   });
+
+  it("unifies due check-backs into Today's single primary CTA without duplicating them in the learning feed", () => {
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const dueRow = row({ id: "m-cb", concept: "Osmosis", repairedAt: past, retestDueAt: past });
+    ledger.mockReturnValue({ ranked: [dueRow], all: [dueRow], isPending: false });
+    renderHome();
+
+    const todayRegion = today();
+    expect(todayRegion.getByText("Check back on Osmosis")).toBeInTheDocument();
+    expect(todayRegion.getByText(/Why this recommendation:/)).toBeInTheDocument();
+    const primaryCta = todayRegion.getByRole("link", { name: /Start check-back/ });
+    expect(primaryCta).toHaveAttribute("href", "/check-back/m-cb");
+    expect(todayRegion.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your learning feed" })).not.toBeInTheDocument();
+  });
+
+  it("passes Phase 4 recommended foundation difficulty from Today into Start session", async () => {
+    const repeated = row({ id: "m-rep", concept: "Osmosis", timesObserved: 2, reappearedCount: 1 });
+    ledger.mockReturnValue({ ranked: [repeated], all: [repeated], isPending: false });
+    renderHome();
+
+    expect(today().getByText(/Why this recommendation:/)).toBeInTheDocument();
+    await userEvent.setup().click(today().getByRole("button", { name: "Start session" }));
+    const at = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+    expect(at).toContain("mode=practice");
+    expect(at).toContain("difficulty=foundation");
+  });
 });

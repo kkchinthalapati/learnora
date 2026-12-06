@@ -16,7 +16,8 @@ export function useLearnerFeed(now: Date = new Date()) {
   const events = useLearningEvents();
   const materials = useMaterials();
   const folders = useFolders();
-  const { all: misconceptions, isPending: misconceptionsPending } = useMisconceptions();
+  const { all, ranked = [], isPending: misconceptionsPending } = useMisconceptions();
+  const misconceptions = all ?? ranked;
   const due = useFlashcardsDueCount();
   const exams = useExams();
   const tasks = useTasks();
@@ -60,9 +61,15 @@ export function useLearnerFeed(now: Date = new Date()) {
     attempts.isPending ||
     quizzes.isPending ||
     events.isPending ||
+    materials.isPending ||
+    folders.isPending ||
     misconceptionsPending ||
     due.isPending ||
-    exams.isPending;
+    exams.isPending ||
+    tasks.isPending;
 
-  return { understanding, feed, isPending };
+  const isError =
+    attempts.isError && events.isError && due.isError && misconceptions.length === 0;
+
+  return { understanding, feed, isPending, isError };
 }

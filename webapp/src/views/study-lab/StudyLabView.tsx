@@ -10,9 +10,12 @@ import type { IconName } from "../../components/icons";
 import { useExams } from "../../hooks/useExams";
 import { useFlashcardsDueCount } from "../../hooks/useFlashcards";
 import { useFolders } from "../../hooks/useFolders";
+import { useLearnerFeed } from "../../hooks/useLearnerFeed";
 import { useMisconceptions } from "../../hooks/useMisconceptions";
+import { DIFFICULTY_LABELS, recommendDifficulty } from "../../lib/adaptiveDifficulty";
 import { checkBackHref } from "../../lib/checkBack";
 import { needsRepair, retestsDue } from "../../lib/mistakeLoop";
+import { resolveTopicKeyForConcept } from "../../lib/topicKey";
 import {
   activityHref,
   examContext,
@@ -84,7 +87,9 @@ const MODE_CARDS: ModeCard[] = [
    mode by hand is one link down, not the default. */
 export function StudyLabView() {
   const navigate = useNavigate();
+  const now = useMemo(() => new Date(), []);
   const { ranked, isPending } = useMisconceptions();
+  const { understanding, feed } = useLearnerFeed(now);
   const exams = useExams();
   const folders = useFolders();
   const due = useFlashcardsDueCount();
@@ -109,10 +114,16 @@ export function StudyLabView() {
   const activeTopic = topic.trim();
   const loading = isPending || exams.isPending || due.isPending;
   const exam = useMemo(() => examContext(exams.data, folders.data), [exams.data, folders.data]);
-  const focus = useMemo(
-    () => resolveFocus({ topic: activeTopic, ranked, exam }),
-    [activeTopic, ranked, exam],
-  );
+  const hasUpcomingExam = Boolean(exam && exam.daysUntil <= 28);
+  const focus = useMemo(() => {
+    const base = resolveFocus({ topic: activeTopic, ranked, exam });
+    if (base || activeTopic || !feed.nextBestAction?.topic) return base;
+    return {
+      topic: feed.nextBestAction.topic,
+      subject: feed.nextBestAction.subject ?? undefined,
+      misconceptionId: feed.nextBestAction.misconceptionId,
+    };
+  }, [activeTopic, ranked, exam, feed.nextBestAction]);
   const plan = useMemo(
     () =>
       focus
@@ -120,15 +131,38 @@ export function StudyLabView() {
         : [],
     [focus, ranked, due.data, exam],
   );
+  const focusUnderstanding = useMemo(() => {
+    if (!focus) return undefined;
+    const k = resolveTopicKeyForConcept(focus.topic, undefined, understanding);
+    return k ? understanding.find((u) => u.key === k) : undefined;
+  }, [focus, understanding]);
+  const difficultyRec = useMemo(
+    () =>
+      recommendDifficulty({
+        understanding: focusUnderstanding,
+        hasUpcomingExam,
+      }),
+    [focusUnderstanding, hasUpcomingExam],
+  );
 
   const start = () => {
     if (!focus || !plan[0]) return;
     const run = startRun(focus, plan[0]);
-    void navigate(activityHref(plan[0], run.id));
+    void navigate(activityHref(plan[0], run.id, difficultyRec.recommended));
   };
 
   const href = (mode: SessionMode, extra: { voice?: boolean; preset?: "traps" } = {}) =>
-    newSessionHref(mode, { topic: activeTopic || undefined, ...extra });
+    newSessionHref(mode, {
+      topic: activeTopic || undefined,
+      difficulty:
+        activeTopic &&
+        mode === "practice" &&
+        !extra.preset &&
+        difficultyRec.recommended !== "standard"
+          ? difficultyRec.recommended
+          : undefined,
+      ...extra,
+    });
 
   return (
     <div className={styles.view}>
@@ -172,6 +206,15 @@ export function StudyLabView() {
               <h2 id="lab-session" className={text.claim}>
                 {focus.topic}
               </h2>
+              {focusUnderstanding ? (
+                <p className={styles.caption}>
+                  Recommended level: {DIFFICULTY_LABELS[difficultyRec.recommended]} — {difficultyRec.reason}
+                </p>
+              ) : feed.nextBestAction?.topic?.toLowerCase() === focus.topic.toLowerCase() ? (
+                <p className={styles.caption}>
+                  Why this recommendation: {feed.nextBestAction.why}
+                </p>
+              ) : null}
             </div>
             <ol className={styles.steps}>
               {plan.map((activity) => (
@@ -263,14 +306,22 @@ export function StudyLabView() {
                     to={checkBackHref(nextCheck.id)}
                   />
                 ) : null}
-                {topWeak ? (
-                  <ListRow
-                    icon="help-circle"
-                    title={`Target weak concept: ${topWeak.concept}`}
-                    meta={`${topWeak.subject ? `${topWeak.subject} · ` : ""}${weak.length} unresolved ${weak.length === 1 ? "concept" : "concepts"}`}
-                    to={newSessionHref("explain", { topic: topWeak.concept })}
-                  />
-                ) : null}
+                {topWeak ? (() => {
+                  const weakKey = resolveTopicKeyForConcept(topWeak.concept, topWeak.conceptKey, understanding);
+                  const weakU = weakKey ? understanding.find((u) => u.key === weakKey) : undefined;
+                  const weakDiff = recommendDifficulty({ understanding: weakU, hasUpcomingExam }).recommended;
+                  return (
+                    <ListRow
+                      icon="help-circle"
+                      title={`Target weak concept: ${topWeak.concept}`}
+                      meta={`${topWeak.subject ? `${topWeak.subject} · ` : ""}${weak.length} unresolved ${weak.length === 1 ? "concept" : "concepts"}`}
+                      to={newSessionHref("explain", {
+                        topic: topWeak.concept,
+                        difficulty: weakDiff !== "standard" ? weakDiff : undefined,
+                      })}
+                    />
+                  );
+                })() : null}
               </>
             );
           })()}
