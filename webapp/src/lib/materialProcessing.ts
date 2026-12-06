@@ -216,9 +216,9 @@ export interface DerivedMaterialStatus {
   stageFailures?: Array<{ stage: string; message: string }>;
 }
 
-/** A note-generation job that has not reported progress in 10 minutes is
- *  treated as timed out so a dropped tab or stalled edge call never leaves
- *  "Writing notes…" stuck for days, while active multi-part jobs heartbeat. */
+/** A job still "processing" without a heartbeat for STALE_PROCESSING_MS is
+ *  treated as stuck, while active multi-part jobs call touchMaterialProcessing. */
+export const STALE_PROCESSING_MS = 3 * 60 * 1000;
 export const PROCESSING_STALE_MS = 10 * 60 * 1000;
 const HEARTBEAT_SYNC_MS = 60 * 1000;
 const STALE_ERROR_MESSAGE = "Notes didn't finish in time. Try again or delete this lesson.";
@@ -243,13 +243,41 @@ export function touchMaterialProcessing(
   if (shouldSync) syncToRow(updated);
 }
 
+/** True when a non-terminal job has had no update for STALE_PROCESSING_MS.
+ *  Accepts `(status, updatedAt, now)` or `(updatedAt, now)`. */
 export function isProcessingStale(
-  updatedAt: string | number | null | undefined,
-  now = Date.now(),
+  status: MaterialProcessingStatus,
+  updatedAt: number | string | null | undefined,
+  now?: number,
+): boolean;
+export function isProcessingStale(
+  updatedAt: number | string | null | undefined,
+  now?: number,
+): boolean;
+export function isProcessingStale(
+  statusOrUpdatedAt: MaterialProcessingStatus | number | string | null | undefined,
+  updatedAtOrNow?: number | string | null,
+  maybeNow?: number,
 ): boolean {
-  if (updatedAt === null || updatedAt === undefined) return false;
-  const ts = typeof updatedAt === "number" ? updatedAt : Date.parse(updatedAt);
-  return Number.isFinite(ts) && now - ts > PROCESSING_STALE_MS;
+  let status: MaterialProcessingStatus = "processing";
+  let updatedAt: number | string | null | undefined;
+  let now: number;
+  if (
+    statusOrUpdatedAt === "processing" ||
+    statusOrUpdatedAt === "completed" ||
+    statusOrUpdatedAt === "partially_processed" ||
+    statusOrUpdatedAt === "failed"
+  ) {
+    status = statusOrUpdatedAt;
+    updatedAt = updatedAtOrNow;
+    now = typeof maybeNow === "number" ? maybeNow : Date.now();
+  } else {
+    updatedAt = statusOrUpdatedAt;
+    now = typeof updatedAtOrNow === "number" ? updatedAtOrNow : Date.now();
+  }
+  if (status !== "processing" || updatedAt == null) return false;
+  const at = typeof updatedAt === "number" ? updatedAt : Date.parse(updatedAt);
+  return Number.isFinite(at) && now - at > STALE_PROCESSING_MS;
 }
 
 export function isMaterialActivelyProcessing(
@@ -258,8 +286,23 @@ export function isMaterialActivelyProcessing(
 ): boolean {
   return (
     material.processing_status === "pending" &&
-    !isProcessingStale(material.processing_updated_at || material.created_at, now)
+    !isProcessingStale("processing", material.processing_updated_at || material.created_at, now)
   );
+}
+
+/** Timestamp the job's current state dates from: whichever of the local
+ *  record and the server row is newer, else the row's creation time. */
+export function processingStamp(
+  material: Material,
+  record?: MaterialProcessingRecord | null,
+): number | null {
+  const stamps = [
+    record?.updatedAt,
+    Date.parse(material.processing_updated_at ?? ""),
+  ].filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  if (stamps.length) return Math.max(...stamps);
+  const created = Date.parse(material.created_at ?? "");
+  return Number.isFinite(created) ? created : null;
 }
 
 export function deriveMaterialStatus(
@@ -281,7 +324,7 @@ export function deriveMaterialStatus(
   if (rowNewer) {
     if (
       rowStatus.status === "processing" &&
-      isProcessingStale(material.processing_updated_at || material.created_at, now)
+      isProcessingStale("processing", material.processing_updated_at || material.created_at, now)
     ) {
       return { status: "failed", error: STALE_ERROR_MESSAGE };
     }
@@ -291,7 +334,7 @@ export function deriveMaterialStatus(
 
   if (activeRecord) {
     if (activeRecord.status === "processing") {
-      if (isProcessingStale(activeRecord.updatedAt, now)) {
+      if (isProcessingStale("processing", activeRecord.updatedAt, now)) {
         return {
           status: "failed",
           error: STALE_ERROR_MESSAGE,
@@ -327,7 +370,7 @@ export function deriveMaterialStatus(
     return { status: "completed" };
   }
 
-  if (isProcessingStale(material.processing_updated_at || material.created_at, now)) {
+  if (isProcessingStale("processing", material.processing_updated_at || material.created_at, now)) {
     return { status: "failed", error: STALE_ERROR_MESSAGE };
   }
 

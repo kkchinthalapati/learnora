@@ -154,6 +154,15 @@ describe("LearnPanel", () => {
     expect(screen.getByRole("button", { name: /Talk it through/ })).toBeInTheDocument();
   });
 
+  it("Escape leaves the Talk-it-through view back to the start screen", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(await screen.findByRole("button", { name: /Talk it through/ }));
+    expect(screen.queryByRole("button", { name: "Start learning" })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Start learning" })).toBeInTheDocument();
+  });
+
   it("teaches each part from the notes: guess, idea, check, and another way after a miss", async () => {
     const user = userEvent.setup();
     const onOpenTab = renderPanel();

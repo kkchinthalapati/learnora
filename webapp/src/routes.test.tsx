@@ -96,6 +96,7 @@ describe("route skeleton", () => {
     ["/study", "Study"],
     /* A page again (it was a redirect into Practice for a while). */
     ["/exam-detective", "Exam traps"],
+    ["/exam-prep", "Exam prep"],
     ["/settings", "Settings"],
   ])("%s renders the %s view for a signed-in user", async (path, heading) => {
     renderAt(path);
@@ -280,7 +281,7 @@ describe("route skeleton", () => {
   it("unknown paths fall through to Page Not Found", () => {
     renderAt("/definitely-not-a-route");
     expect(
-      screen.getByRole("heading", { level: 2, name: "Page not found" }),
+      screen.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeInTheDocument();
   });
 });

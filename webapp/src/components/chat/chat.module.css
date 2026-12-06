@@ -550,12 +550,12 @@
   background: transparent;
   box-shadow: none;
   outline: none;
+  resize: none;
+  overflow-y: auto;
   font: inherit;
   color: inherit;
   line-height: 1.45;
-  resize: none;
-  overflow-y: auto;
-  max-height: 140px;
+  max-height: 160px;
 }
 
 .input:focus,

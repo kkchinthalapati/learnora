@@ -67,8 +67,8 @@ export function primaryDestinationForPath(
 
 /* The top bar's five destinations: Home (today's work & quick capture),
    Subjects (subjects, lessons, notes, library & notebooks), Practice
-   (adaptive sessions, flashcards, quizzes, exam traps & marking), Plan
-   (week plan, free time, tasks & exams), and Progress (history, mastery &
+   (adaptive sessions, flashcards, quizzes, exam prep, exam traps & marking),
+   Plan (week plan, free time, tasks & exams), and Progress (history, mastery &
    forecast). Timer, room and settings belong to none of them. */
 export type TopDestination = "home" | "subjects" | "practice" | "plan" | "progress";
 
@@ -76,6 +76,7 @@ export function topDestinationForPath(pathname: string): TopDestination | null {
   if (pathname === "/" || pathname.startsWith("/capture")) return "home";
   if (
     pathname.startsWith("/study") ||
+    pathname.startsWith("/exam-prep") ||
     pathname.startsWith("/exam-detective") ||
     pathname.startsWith("/mark") ||
     pathname.startsWith("/feynman") ||
@@ -88,14 +89,6 @@ export function topDestinationForPath(pathname: string): TopDestination | null {
     return "practice";
   }
   if (
-    pathname.startsWith("/plan") ||
-    pathname.startsWith("/my-week") ||
-    pathname.startsWith("/tasks") ||
-    pathname.startsWith("/exams")
-  ) {
-    return "plan";
-  }
-  if (
     pathname.startsWith("/subjects") ||
     pathname.startsWith("/lessons/") ||
     pathname.startsWith("/folders/") ||
@@ -105,6 +98,14 @@ export function topDestinationForPath(pathname: string): TopDestination | null {
     isNotebooksSection(pathname)
   ) {
     return "subjects";
+  }
+  if (
+    pathname.startsWith("/plan") ||
+    pathname.startsWith("/my-week") ||
+    pathname.startsWith("/tasks") ||
+    pathname.startsWith("/exams")
+  ) {
+    return "plan";
   }
   if (pathname.startsWith("/analytics") || pathname.startsWith("/trajectory")) {
     return "progress";
@@ -126,6 +127,10 @@ export function isStudyLabSection(pathname: string): boolean {
 export function isCommunitySection(pathname: string): boolean {
   return pathname.startsWith("/room") || pathname.startsWith("/friends");
 }
+
+/** What a path in no section is called: an unknown URL, or a page that
+ *  titles itself and has no nav entry (/welcome-pro). */
+export const FALLBACK_SECTION_LABEL = "Learnora";
 
 export function sectionLabel(
   pathname: string,
@@ -157,6 +162,7 @@ export function sectionLabel(
   if (pathname.startsWith("/study")) return "Study";
   if (pathname.startsWith("/feynman/debrief")) return "Teach debrief";
   if (pathname.startsWith("/exam-detective")) return "Exam traps";
+  if (pathname.startsWith("/exam-prep")) return "Exam prep";
   if (pathname.startsWith("/my-week")) return "Free time";
   if (pathname.startsWith("/plan")) return "Plan";
   if (pathname.startsWith("/exams")) return "Exams";
@@ -166,7 +172,7 @@ export function sectionLabel(
      does — the landing page has no nav entry of its own. */
   if (pathname.startsWith("/friends")) return "Friends";
   if (pathname.startsWith("/settings")) return t("nav_settings");
-  return "Learnora";
+  return FALLBACK_SECTION_LABEL;
 }
 
 /* Routes whose view renders its own page-level hero (eyebrow + title +
@@ -188,6 +194,7 @@ const HERO_ROUTES = [
   "/study",
   "/feynman",
   "/exam-detective",
+  "/exam-prep",
   "/room",
   "/lessons",
   /* The notes page names the lesson in its own serif header. */
@@ -204,6 +211,9 @@ const HERO_ROUTES = [
   "/my-week",
   "/tasks",
   "/exams",
+  /* "What do you want to learn?" is the capture page's own h1; the shell
+     printed a second one above it, and that one just said "Learnora". */
+  "/capture",
 ];
 
 export function viewOwnsPageTitle(pathname: string): boolean {

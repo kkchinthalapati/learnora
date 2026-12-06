@@ -170,12 +170,20 @@ describe("route integrity", () => {
           (m) => m[1],
         ),
       );
-    /* The top bar: Home · Subjects · Progress, the timer, and the profile
-       menu's Settings and community links (webapp/DESIGN.md 0.2). */
+    /* The top bar: Home · Subjects · Practice · Plan · Progress, the timer,
+       and the profile menu's Settings and community links. */
     const topBar = linksIn("components", "TopBar.tsx");
-    for (const destination of ["/", "/subjects", "/analytics", "/timer", "/settings", "/room"]) {
+    for (const destination of ["/", "/subjects", "/study", "/plan", "/analytics", "/timer", "/settings", "/room"]) {
       expect([...topBar]).toContain(destination);
     }
+    /* Exam Prep stays reachable from Practice, links the exam tools, and Library stays reachable from it. */
+    const practice = linksIn("views", "study-lab", "StudyLabView.tsx");
+    expect([...practice]).toContain("/exam-prep");
+    const examPrep = linksIn("views", "exam-prep", "ExamPrepView.tsx");
+    for (const destination of ["/exams", "/exam-detective", "/mark", "/study"]) {
+      expect([...examPrep]).toContain(destination);
+    }
+    expect(readFileSync(join(SRC, "views", "exam-prep", "ExamPrepView.tsx"), "utf8")).toContain('"/library"');
     /* The planner lives in Subjects: the week plan, free time and tasks are
        linked from it, and the plan's own tabs reach Exams. */
     const subjects = linksIn("views", "subjects", "SubjectsView.tsx");

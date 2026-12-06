@@ -1,10 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type Quill from "quill";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { useFolders } from "../../hooks/useFolders";
 import { plainText, wordCount } from "../../lib/noteReading";
+import { DeleteLessonButton } from "../lesson/DeleteLessonButton";
 import { NotesBookmarks } from "./NotesBookmarks";
 import { NotesMargin } from "./NotesMargin";
 import { NotesPencilCase } from "./NotesPencilCase";
@@ -21,6 +22,8 @@ import { NoteConflictError } from "../../api/notes";
 import { useRetryStudyPackage } from "../../hooks/useStudyPackage";
 import {
   deriveMaterialStatus,
+  isProcessingStale,
+  processingStamp,
   useMaterialProcessing,
 } from "../../lib/materialProcessing";
 import { renderMarkdown } from "../../lib/markdown";
@@ -190,6 +193,19 @@ export function NotesEditorPane({
     : localProcessingRecord;
   const retryMutation = useRetryStudyPackage();
   const isRetrying = retryMutation.isPending;
+  const navigate = useNavigate();
+  /* Re-check staleness while the page sits open. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const processingStale =
+    !!material &&
+    !note &&
+    !isRetrying &&
+    processingRecord?.status === "processing" &&
+    isProcessingStale("processing", processingStamp(material, localProcessingRecord), now);
   const notesOmitted =
     !note &&
     ((processingRecord?.status === "completed" &&
@@ -907,6 +923,36 @@ ${fenceUntrusted(currentHtml)}
               </strong>
               <span>Summary notes were not selected for this lesson.</span>
             </div>
+          </div>
+        </div>
+      ) : processingStale && material ? (
+        <div className={styles.errorBanner} role="alert">
+          <div className={styles.bannerContent}>
+            <span className={styles.bannerIcon}>
+              <Icon name="alert-circle" size={18} />
+            </span>
+            <div className={styles.bannerText}>
+              <strong className={styles.bannerTitle}>
+                This is taking too long
+              </strong>
+              <span>
+                The notes haven't finished. You can try again or delete this lesson.
+              </span>
+            </div>
+          </div>
+          <div className={styles.bannerActions}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => retryMutation.mutate(materialId)}
+            >
+              Retry generation
+            </Button>
+            <DeleteLessonButton
+              lesson={material}
+              label="Delete lesson"
+              onDeleted={() => navigate("/")}
+            />
           </div>
         </div>
       ) : isRetrying || processingRecord?.status === "processing" ? (

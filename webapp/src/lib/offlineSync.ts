@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
-import { flashcardsApi } from "../api/flashcards";
+import { flashcardsApi, type ReviewScheduleSnapshot } from "../api/flashcards";
 import { sessionsApi, type LogSessionInput } from "../api/sessions";
 import { tasksApi } from "../api/tasks";
+import { SUPABASE_URL } from "./supabase";
 import { queryClient } from "./queryClient";
 import { learningEventsApi, type RecordLearningEventInput } from "../api/learningEvents";
 import { requireUserId } from "../api/session";
 import { misconceptionsApi, type LoopObservationInput } from "../api/misconceptions";
-import { SUPABASE_URL } from "./supabase";
 
 export const OFFLINE_QUEUE_KEY = "learnora:offline_queue";
 export const OFFLINE_QUEUE_EVENT = "learnora:offline_queue_changed";
@@ -503,6 +503,68 @@ export async function submitSrsReview(
   }
 }
 
+/** Thrown by `undoSrsReview` when the review already reached the server and
+ *  there is no connection to restore it with. Its own class so the caller
+ *  can tell the student exactly that, rather than matching on message text
+ *  (a server error can mention "offline" too). */
+export class OfflineUndoError extends Error {
+  constructor() {
+    super("You're offline, and this grade was already saved. Reconnect to undo it.");
+    this.name = "OfflineUndoError";
+  }
+}
+
+export interface UndoSrsReviewPayload {
+  cardId: string;
+  /** The `reviewedAt` the undone review was submitted with — what identifies
+   *  it in the queue and on the server. */
+  reviewedAt: string;
+  /** The card's schedule before that review. */
+  previous: ReviewScheduleSnapshot;
+}
+
+/**
+ * Take back one review submitted through `submitSrsReview`.
+ *
+ * A review still waiting in the queue is simply removed from it: it never
+ * reached the server, so there is nothing there to restore. One that has
+ * landed is reversed with `flashcardsApi.restoreReview`. Unlike a review, an
+ * undo is never queued — the student is about to grade the card again, and a
+ * restore replayed after that grade could do nothing useful — so with no
+ * connection and nothing to cancel this throws and the caller says so.
+ */
+export async function undoSrsReview(
+  payload: UndoSrsReviewPayload,
+): Promise<{ cancelledQueued: boolean }> {
+  /* A flush in flight may be sending this very review; let it finish so the
+     review is either still queued or definitely on the server, not both. */
+  if (flushPromise) await flushPromise.catch(() => undefined);
+
+  const queue = getOfflineQueue();
+  const queuedIdx = queue.findIndex(
+    (a) =>
+      a.type === "submitSrsReview" &&
+      (a.payload as SrsReviewPayload).cardId === payload.cardId &&
+      (a.payload as SrsReviewPayload).reviewedAt === payload.reviewedAt,
+  );
+  if (queuedIdx >= 0) {
+    queue.splice(queuedIdx, 1);
+    saveOfflineQueue(queue);
+    return { cancelledQueued: true };
+  }
+
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    throw new OfflineUndoError();
+  }
+  await flashcardsApi.restoreReview(
+    payload.cardId,
+    payload.previous,
+    payload.reviewedAt,
+  );
+  queryClient.invalidateQueries({ queryKey: ["flashcards"] });
+  return { cancelledQueued: false };
+}
+
 /**
  * Helper to log focus timer session: attempts online execution first;
  * if offline or on network error, enqueues to offline queue.
@@ -600,6 +662,42 @@ export function useOfflineQueueSize(): number {
 /**
  * Hook to track online/offline connectivity status and active sync queue size.
  */
+export const REACHABILITY_TIMEOUT_MS = 4000;
+export const REACHABILITY_REPROBE_MS = 15000;
+
+/**
+ * navigator.onLine only says whether the device has *a* network interface;
+ * VPNs, proxies and captive setups often report false while requests work.
+ * When it says offline, confirm with a tiny no-cors HEAD to the backend
+ * (any response, even opaque, proves the network path; only a thrown
+ * network error or a timeout means unreachable). Resolves true when the
+ * browser says online without probing.
+ */
+export async function isReachable(
+  timeoutMs: number = REACHABILITY_TIMEOUT_MS,
+): Promise<boolean> {
+  if (typeof navigator === "undefined" || navigator.onLine !== false) {
+    return true;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      method: "HEAD",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    verifiedReachable = true;
+    return true;
+  } catch {
+    verifiedReachable = false;
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useOnlineStatus() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     verifiedReachable || (typeof navigator !== "undefined" ? navigator.onLine : true),
@@ -612,19 +710,28 @@ export function useOnlineStatus() {
   );
 
   useEffect(() => {
-    let active = true;
-    const verifyIfNavigatorOffline = () => {
-      if (import.meta.env?.MODE === "test") return;
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        void probeConnectivity().then((reachable) => {
-          if (!active) return;
-          if (reachable) {
-            setIsOnline(true);
-            void flushOfflineQueue(true);
-          }
-        });
+    let alive = true;
+    /* Confirm "offline" before showing it; a failed probe is re-run on a
+       timer below, so a flaky first answer cannot stick. */
+    const confirm = async () => {
+      if (import.meta.env?.MODE === "test") {
+        const online = typeof navigator === "undefined" || navigator.onLine !== false;
+        setIsOnline(verifiedReachable || online);
+        return;
       }
+      const reachable = await isReachable();
+      if (!alive) return;
+      setIsOnline((prev) => {
+        if (reachable && !prev) queueMicrotask(() => void flushOfflineQueue(true));
+        return reachable;
+      });
     };
+    void confirm();
+    const reprobe = setInterval(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        void confirm();
+      }
+    }, REACHABILITY_REPROBE_MS);
 
     const handleOnline = () => {
       verifiedReachable = false;
@@ -634,10 +741,9 @@ export function useOnlineStatus() {
     const handleOffline = () => {
       verifiedReachable = false;
       setIsOnline(false);
-      verifyIfNavigatorOffline();
+      void confirm();
     };
 
-    verifyIfNavigatorOffline();
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
@@ -648,7 +754,8 @@ export function useOnlineStatus() {
     window.addEventListener(OFFLINE_SYNC_STATE_EVENT, handleSyncChange);
 
     return () => {
-      active = false;
+      alive = false;
+      clearInterval(reprobe);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener(OFFLINE_SYNC_STATE_EVENT, handleSyncChange);

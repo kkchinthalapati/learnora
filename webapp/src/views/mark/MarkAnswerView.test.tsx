@@ -144,20 +144,25 @@ describe("mark my answer", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The marker didn’t answer. That’s on our side, not yours.");
   });
 
-  it("marks a typed or pasted answer when the student switches to text mode", async () => {
-    markText.mockResolvedValueOnce(
-      readMarking({ points: [{ index: 0, awarded: true, evidence: "water moves by osmosis" }] }, scheme)!,
-    );
+  it("marks a typed answer through the text route, with no photo", async () => {
+    markText.mockResolvedValueOnce(readMarking({ points: [{ index: 0, awarded: true, evidence: "osmosis" }] }, scheme)!);
     renderAt();
-    await userEvent.click(screen.getByRole("button", { name: "Type or paste answer" }));
-    await userEvent.type(screen.getByLabelText("Your answer"), "water moves by osmosis");
-    await fill({ withPhoto: false });
+    await userEvent.click(screen.getByRole("tab", { name: "Type or paste" }));
+    await userEvent.type(screen.getByLabelText("Your answer"), "Water moves by osmosis");
+    await userEvent.type(screen.getByLabelText("Mark scheme"), SCHEME_TEXT);
     await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
-
-    expect(await screen.findByRole("heading", { name: "At least 1 of 3 marks" })).toBeInTheDocument();
-    expect(markText).toHaveBeenCalledTimes(1);
-    expect(markText.mock.calls[0][0]).toBe("water moves by osmosis");
+    expect(await screen.findByRole("heading", { name: /of 3 marks/ })).toBeInTheDocument();
+    expect(markText.mock.calls[0][0]).toBe("Water moves by osmosis");
     expect(mark).not.toHaveBeenCalled();
+  });
+
+  it("asks for the typed answer when the text tab is empty", async () => {
+    renderAt();
+    await userEvent.click(screen.getByRole("tab", { name: "Type or paste" }));
+    await userEvent.type(screen.getByLabelText("Mark scheme"), SCHEME_TEXT);
+    await userEvent.click(screen.getByRole("button", { name: "Mark it" }));
+    expect(screen.getByText("Type or paste your answer.")).toBeInTheDocument();
+    expect(markText).not.toHaveBeenCalled();
   });
 
   it("offers to switch to type or paste when the image model is unavailable", async () => {

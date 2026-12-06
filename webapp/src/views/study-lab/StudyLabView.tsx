@@ -275,6 +275,12 @@ export function StudyLabView() {
             );
           })()}
           <ListRow
+            icon="award"
+            title="Exam prep"
+            meta="Your exam dates, past-paper traps, and answer marking in one place"
+            to="/exam-prep"
+          />
+          <ListRow
             icon="layers"
             title="Daily 5-Minute Drill"
             meta={

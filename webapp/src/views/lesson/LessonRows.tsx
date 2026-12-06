@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/Button";
+import { DeleteLessonButton } from "./DeleteLessonButton";
 import { ListRow, ListRows } from "../../components/ListRow";
 import { ProgressRing } from "../../components/ProgressRing";
-import { useDeleteMaterial } from "../../hooks/useMaterials";
 import { useRetryStudyPackage } from "../../hooks/useStudyPackage";
 import type { Folder, Material } from "../../api/types";
 import { formatRelativeTime } from "../../lib/date";
@@ -17,6 +17,8 @@ import {
 import {
   clearMaterialProcessing,
   deriveMaterialStatus,
+  isProcessingStale,
+  processingStamp,
   useAllMaterialProcessing,
 } from "../../lib/materialProcessing";
 
@@ -44,7 +46,12 @@ export function LessonRows({
 }) {
   const records = useAllMaterialProcessing();
   const retry = useRetryStudyPackage();
-  const remove = useDeleteMaterial();
+  /* Re-check staleness while the page sits open. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const byId = new Map(folders.map((f) => [f.id, f]));
 
   return (
@@ -57,11 +64,17 @@ export function LessonRows({
           retry.variables !== undefined &&
           (typeof retry.variables === "string" ? retry.variables : retry.variables.materialId) === m.id;
         const status = retrying ? "processing" : deriveMaterialStatus(m, 1, records[m.id]).status;
+        const stale =
+          status === "processing" &&
+          !retrying &&
+          isProcessingStale(status, processingStamp(m, records[m.id]), now);
         const p = progress.get(m.id);
         const parts = [
           extras?.note ?? null,
           showSubject ? (folder?.name ?? "No subject") : null,
-          status === "processing"
+          stale
+            ? "This is taking too long"
+            : status === "processing"
             ? "Writing notes…"
             : status === "failed"
               ? "Notes didn't finish"
@@ -76,24 +89,15 @@ export function LessonRows({
             meta={parts.join(" · ")}
             to={lessonPath(m.id)}
             trailing={
-              status === "failed" ? (
+              status === "failed" || stale ? (
                 <>
                   <Button size="sm" variant="secondary" onClick={() => retry.mutate(m.id)}>
                     Retry
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    busy={remove.isPending && remove.variables?.id === m.id}
-                    onClick={() =>
-                      remove.mutate(
-                        { id: m.id, storagePath: m.storage_path },
-                        { onSuccess: () => clearMaterialProcessing(m.id) },
-                      )
-                    }
-                  >
-                    Delete
-                  </Button>
+                  <DeleteLessonButton
+                    lesson={m}
+                    onDeleted={() => clearMaterialProcessing(m.id)}
+                  />
                 </>
               ) : (
                 <>

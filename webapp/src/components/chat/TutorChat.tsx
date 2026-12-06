@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { Icon } from "../Icon";
@@ -43,6 +43,9 @@ import styles from "./chat.module.css";
  * panel is a floating assistant the student is meant to read the page
  * *around*, and the vanilla's own Escape/backdrop behaviour never applied to
  * it either. */
+
+/** Tallest the composer grows before it scrolls (matches the CSS cap). */
+const COMPOSER_MAX_PX = 160;
 
 const GREETING =
   "I can explain a topic, quiz you, turn your notes into cards, or sort out your tasks and timer. I can get things wrong, so check anything important against your notes.";
@@ -327,13 +330,13 @@ export function TutorChat() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
-  /* Auto-grow the Ask composer without clipping long prompts horizontally. */
-  useEffect(() => {
+  /* Auto-grow: size to content, capped (the CSS max-height scrolls beyond). */
+  useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
-  }, [input]);
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_PX)}px`;
+  }, [input, isOpen]);
 
   /* A prompt pushed in from outside (a dashboard chip, the command bar). */
   useEffect(() => {
@@ -786,9 +789,19 @@ export function TutorChat() {
           aria-label="AI chat input"
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            /* Enter sends, Shift+Enter adds a line. Not mid-IME-composition. */
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
               e.preventDefault();
-              submit(input);
+              if (
+                !isSending &&
+                (input.trim().length > 0 || (!imageMode && file))
+              ) {
+                submit(input);
+              }
             }
           }}
         />

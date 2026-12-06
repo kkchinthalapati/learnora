@@ -4,6 +4,8 @@ import {
   deriveMaterialStatus,
   getAllProcessingRecords,
   getMaterialProcessing,
+  isProcessingStale,
+  processingStamp,
   setMaterialProcessing,
   subscribeMaterialProcessing,
   type MaterialProcessingRecord,
@@ -139,5 +141,27 @@ describe("materialProcessing store and helpers", () => {
       expect(status.status).toBe("failed");
       expect(status.error).toBe("Could not read PDF");
     });
+  });
+});
+
+describe("isProcessingStale / processingStamp", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  it("is stale only for processing jobs older than 3 minutes", () => {
+    expect(isProcessingStale("processing", now - 2 * 60_000, now)).toBe(false);
+    expect(isProcessingStale("processing", now - 4 * 60_000, now)).toBe(true);
+    expect(isProcessingStale("processing", new Date(now - 21 * 86_400_000).toISOString(), now)).toBe(true);
+    expect(isProcessingStale("failed", now - 4 * 60_000, now)).toBe(false);
+    expect(isProcessingStale("completed", 0, now)).toBe(false);
+  });
+  it("never flags a missing or unparseable stamp", () => {
+    expect(isProcessingStale("processing", null, now)).toBe(false);
+    expect(isProcessingStale("processing", "nope", now)).toBe(false);
+  });
+  it("uses the newest stamp, falling back to created_at", () => {
+    const m = mockMaterial({ processing_updated_at: "2026-11-29T11:00:00Z", created_at: "2026-01-01T00:00:00Z" });
+    expect(processingStamp(m, null)).toBe(Date.parse("2026-11-29T11:00:00Z"));
+    expect(processingStamp(m, { materialId: m.id, status: "processing", updatedAt: now })).toBe(now);
+    const bare = mockMaterial({ processing_updated_at: null, created_at: "2026-01-01T00:00:00Z" });
+    expect(processingStamp(bare, null)).toBe(Date.parse("2026-01-01T00:00:00Z"));
   });
 });
