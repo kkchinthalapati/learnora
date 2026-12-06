@@ -252,7 +252,14 @@ export function HomeView() {
                 {checkBackFirst && nba ? nba.title : view.message}
               </p>
               {whyLine ? (
-                <p className={styles.sub}>Why this recommendation: {whyLine}</p>
+                <p className={styles.sub}>
+                  {!checkBackFirst && nba?.title ? (
+                    <>
+                      <strong>{nba.title}</strong> —{" "}
+                    </>
+                  ) : null}
+                  Why this recommendation: {whyLine}
+                </p>
               ) : null}
               <div className={styles.todayActions}>
                 {useNbaAsPrimary && nba ? (
@@ -343,7 +350,7 @@ export function HomeView() {
         };
         return (
           <section className={styles.section} aria-labelledby="home-next-best">
-            <SectionHeader id="home-next-best" title="Your learning feed" />
+            <SectionHeader id="home-next-best" title="Your next best step" />
             {feed.needsAttention.length > 0 ? (
               <ListRows label="Needs attention">
                 {feed.needsAttention.map((item) => (

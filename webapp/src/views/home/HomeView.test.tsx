@@ -279,7 +279,7 @@ describe("HomeView", () => {
     const primaryCta = todayRegion.getByRole("link", { name: /Start check-back/ });
     expect(primaryCta).toHaveAttribute("href", "/check-back/m-cb");
     expect(todayRegion.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Your learning feed" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Your next best step" })).not.toBeInTheDocument();
   });
 
   it("passes Phase 4 recommended foundation difficulty from Today into Start session", async () => {
