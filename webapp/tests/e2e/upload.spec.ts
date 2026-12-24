@@ -56,11 +56,11 @@ function jpegSize(jpeg: Buffer): { width: number; height: number } {
 }
 
 async function openUpload(page: import("@playwright/test").Page) {
-  /* Create left the sidebar in the 2026-09 redesign; the Library header's
-     "Add your notes" is where material is added now. */
+  // Library opens the quick capture form first. Use its advanced upload panel.
   await page.goto("library");
-  await page.getByRole("button", { name: "Add your notes" }).click();
+  await page.getByRole("button", { name: "Add a lesson", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /More options/i }).click();
   await expect(dialog.getByRole("tab", { name: /Upload/ })).toBeVisible();
   return dialog;
 }
