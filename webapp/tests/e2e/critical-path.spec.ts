@@ -129,19 +129,15 @@ test.describe("Auth", () => {
     });
   });
 
-  test("login with valid credentials lands on Today", async ({ page }) => {
+  test("login with valid credentials lands on Home", async ({ page }) => {
     await page.goto("login");
     await page.getByLabel("Email").fill("free@test.com");
     await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
     await page.getByRole("button", { name: /^Sign in$/ }).click();
 
     await expect(page).toHaveURL(/\/app\/?$/, { timeout: 20_000 });
-    /* Today owns the root route (/dashboard redirects to it). This
-       asserted a "Dashboard" heading that the landing page stopped having,
-       so it failed on the product working as intended. The rail's own
-       current-page marker is the stable landmark — it says which view the
-       shell thinks it is showing. */
-    await expect(page.getByRole("link", { name: "Today" })).toHaveAttribute(
+    // Home is the active navigation destination; Today is a section on it.
+    await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
       { timeout: 20_000 },
